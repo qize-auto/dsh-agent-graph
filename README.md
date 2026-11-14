@@ -74,7 +74,7 @@ This plugin adds that state:
 - Per-agent leases are advisory; they do not enforce filesystem writes.
 
 ### Interfaces
-- **Eleven agent tools:** `agent_graph_status`, `agent_graph_gate`, `agent_graph_impact`,
+- **Ten agent tools:** `agent_graph_status`, `agent_graph_gate`, `agent_graph_impact`,
   `agent_graph_query`, `agent_graph_verify`, `agent_graph_reindex`,
   `agent_graph_evidence`, `agent_graph_autoverify`, `agent_graph_claim`,
   `agent_graph_lock`.
@@ -201,3 +201,4 @@ docs/                 architecture, evaluation, security
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
