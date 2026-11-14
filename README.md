@@ -1,79 +1,132 @@
 # dsh-agent-graph
 
-A per-project artifact graph for **DeepSeek Harness (DSH)**. It indexes the files an
-agent is working on, tracks what changed, propagates staleness to downstream artifacts,
-and gates completion on evidence — so a long task cannot silently "finish" while earlier
-premises are stale.
+**A project artifact graph and consistency gate for DeepSeek Harness.**
+It tracks what an AI agent changed, what depends on it, what has been re-verified, and
+what is still open — so long tasks cannot silently finish on stale premises.
 
-> **Scope:** this is an external consistency layer, not a correctness prover. It can tell
-> you *what changed, what may be affected, what was re-verified, and what is still open*.
-> It cannot prove that the code is logically correct.
+[![CI](https://github.com/qize-auto/dsh-agent-graph/actions/workflows/ci.yml/badge.svg)](https://github.com/qize-auto/dsh-agent-graph/actions/workflows/ci.yml)
 
-## Why
+> **What this is:** an external consistency layer for agent work.
+> **What this is not:** a correctness prover, a replacement for tests, or a claim that
+> the agent's code is logically correct.
 
-LLM agents are linear: A → B → C, and a change at C rarely sends the agent back to A/B.
-The failure is not "the model forgot a file"; it is that the agent has no shared,
-verifiable state for *premises, dependents, and evidence*. This plugin adds that state:
+## The problem
 
-- a graph of artifacts and dependencies;
-- a change ledger with actor/session attribution;
-- staleness propagation;
-- a completion gate with a hard guard;
-- version locks and an evidence ledger for audit;
-- optional multi-agent artifact leases.
+LLM agents execute linearly: A → B → C. When a premise changes at C, the agent rarely
+returns to A/B to re-check the artifacts that depended on it. The failure is not "the model
+forgot a file"; it is that the agent has no shared, auditable state for premises,
+dependents, and evidence.
+
+This plugin adds that state:
+
+- a per-project artifact graph;
+- change and actor attribution;
+- staleness propagation through reverse dependencies;
+- a completion gate with a Host-level guard;
+- evidence records and version locks for audit;
+- optional leases and changesets for multi-agent work.
+
+## Status
+
+- `0.1.0` public snapshot.
+- Core tests, synthetic evaluation, stress test and test-mapping checks pass locally.
+- Real-repository evaluation improves impact coverage over a linear baseline, but the
+  plugin is still a consistency aid, not a proven productivity multiplier.
+- A human A/B study has **not** been completed. Do not cite one.
 
 ## Features
 
-- **One graph per project.** A project is the Session working directory. Graphs live in
+### Graph and indexing
+- **One graph per project.** A project is the Session working directory. Graphs live under
   `<DSH_HOME>/agent-graph/projects/<project_id>/` and are created automatically.
-- **Indexing.** Text files and common media assets are hashed and classified
-  (`doc/config/data/code/asset/media/claim`). Default bounds: 900 files, 256 KiB/file,
-  32 MiB/pass.
-- **Dependency edges with provenance.** Static imports, JS/TS re-exports, dynamic
-  `import()`, CommonJS `require`, Python dotted imports, package `main`/`exports`,
-  attribute uses, pytest fixtures, observed reads/writes, session history, tests, declared
-  links, and inferred mentions. Each edge records `provenance` and `confidence`.
-- **Staleness propagation.** Changed files become `stale`; reverse dependents become stale
-  and remember the upstream that invalidated them. Deleted files are removed; files
-  outside the index window stay `deferred` instead of being reported missing.
-- **Completion gate.** `block` on hard-stale/missing nodes, `warn` on unverified/deferred
-  or inferred-only staleness, `pass` otherwise. The Host ships a hard guard that denies
-  `present` and `update_goal(action=complete)` while blocked.
-- **Evidence ledger.** `verify` records *why* a node is verified (test/typecheck/contract/
-  human), not just a boolean. `agent_graph_autoverify` runs the detected project test
-  command and verifies stale nodes only when tests pass.
-- **Version lock + audit.** Snapshot every node hash/state and every edge; later report
-  file additions/removals/content drift/state drift and edge drift.
-- **Multi-agent primitives.** Actor/session attribution in the ledger, advisory artifact
-  leases with TTL, changesets, and lock-conflict failure records.
-- **Web UI.** A "Graph" tab with a change-review view (what changed, what it affects,
-  handled/pending/failed, changesets, timeline), a 2D explorer, and an experimental 3D view.
-- **HTTP + tools.** Loopback HTTP API for the UI and eleven agent tools:
-  `agent_graph_status`, `agent_graph_gate`, `agent_graph_impact`, `agent_graph_query`,
-  `agent_graph_verify`, `agent_graph_reindex`, `agent_graph_evidence`,
-  `agent_graph_autoverify`, `agent_graph_claim`, `agent_graph_lock`.
+- Text files and common media assets are hashed and classified as
+  `doc / config / data / code / asset / media / claim`.
+- Default bounds: 900 files, 256 KiB per text file, 32 MiB per indexing pass.
 
-## Quick start (development)
+### Dependency edges with provenance
+- JS/TS: `import`, `export … from`, dynamic `import()`, CommonJS `require`, `package.json`
+  `main`/`exports`.
+- Python: dotted imports, package re-exports, attribute uses, pytest fixtures.
+- Historical/observed: session read → write, test → source, declared links, inferred
+  path/basename mentions.
+- Every edge carries `provenance` and `confidence`. `inferred` edges are advisory and do
+  **not** block by default.
 
-Prerequisites: Node.js 20.19+ or 22+, and a DSH profile with Cordis plugin support.
+### Staleness and completion gate
+- Changed files become `stale`; reverse dependents become stale and record the upstream
+  that invalidated them.
+- `gate()` returns `block / warn / pass`. A Host guard denies `present` and
+  `update_goal(action=complete)` while blocked.
+- `gateMode=audit` records what would be blocked without denying it.
 
-```bash
-git clone https://github.com/<your-org>/dsh-agent-graph.git agent-graph-plugin
-cd agent-graph-plugin
-npm test            # core unit tests
-npm run eval        # synthetic A -> B -> C evaluation
-npm run stress      # 501-node / 900-edge stress run
-npm run check       # all of the above (real-repo checks are opt-in)
+### Evidence and audit
+- `verify` records *why* a node is verified (test, typecheck, contract, differential,
+  human), not just a boolean.
+- `agent_graph_autoverify` runs the detected project test command and verifies stale nodes
+  only when tests pass.
+- Version lock snapshots node hashes/states and edges; audit reports content drift, state
+  drift and edge drift.
+
+### Multi-agent primitives
+- Actor/session attribution in the change ledger.
+- Advisory artifact leases with TTL (`agent_graph_claim`).
+- Changeset grouping and lock-conflict records.
+- Per-agent leases are advisory; they do not enforce filesystem writes.
+
+### Interfaces
+- **Eleven agent tools:** `agent_graph_status`, `agent_graph_gate`, `agent_graph_impact`,
+  `agent_graph_query`, `agent_graph_verify`, `agent_graph_reindex`,
+  `agent_graph_evidence`, `agent_graph_autoverify`, `agent_graph_claim`,
+  `agent_graph_lock`.
+- **Loopback HTTP API** for the Web UI: overview, node, impact, history, diff, coverage,
+  review, activity, evidence, claims, version lock, autoverify.
+- **Web UI:** change-review view (default), 2D explorer, experimental 3D view.
+
+## How it works
+
+```text
+                 ┌────────────────────────────────────────────┐
+                 │              DSH session / agent           │
+                 └───────────────┬────────────────────────────┘
+                                 │ tools, fs events, turn brief
+                 ┌───────────────▼────────────────────────────┐
+                 │ Host adapter (lib/index.js)                 │
+                 │ tools · HTTP · guard · per-turn brief       │
+                 └───────────────┬────────────────────────────┘
+                                 │
+                 ┌───────────────▼────────────────────────────┐
+                 │ Core graph (lib/core/graph.js)              │
+                 │ index → edges → stale → gate → evidence     │
+                 │ version lock · leases · changesets          │
+                 └───────────────┬────────────────────────────┘
+                                 │
+                 ┌───────────────▼────────────────────────────┐
+                 │ <DSH_HOME>/agent-graph/projects/<id>/       │
+                 │ graph.json · changes.jsonl · evidence.jsonl │
+                 │ failures.jsonl · locks.json · version-lock  │
+                 └────────────────────────────────────────────┘
 ```
 
-Install it into DSH with the plugin manager as a local bundle, then enable
-`include:dsh-agent-graph`. Host changes require toggling the plugin; client changes
-require a page refresh.
+## Quick start
 
-For the real-repository impact evaluation (optional; clones are not included):
+Requirements: Node.js 20.19+ or 22+, and a DSH profile with Cordis plugin support.
 
 ```bash
-export AG_REAL_REPOS="D:/work/repos/click;D:/work/repos/koa;D:/work/repos/pluggy"
+git clone https://github.com/qize-auto/dsh-agent-graph.git agent-graph-plugin
+cd agent-graph-plugin
+npm test            # core unit tests
+npm run eval        # synthetic A → B → C evaluation
+npm run stress      # 501-node / 900-edge stress run
+npm run check       # all of the above; real-repo checks are opt-in
+```
+
+Install as a local DSH bundle, then enable the `include:dsh-agent-graph` entry. Host code
+changes require toggling the plugin; client code changes require a page refresh.
+
+Optional real-repository evaluation (clones are not included):
+
+```bash
+export AG_REAL_REPOS="/path/to/click;/path/to/koa;/path/to/pluggy"
 npm run check
 ```
 
@@ -90,31 +143,14 @@ npm run check
 | `autoIndex` | `true` | Index on first use and refresh when files changed. |
 | `briefTokens` | `900` | Approximate per-turn brief budget. |
 | `gateMode` | `strict` | `strict` blocks; `audit` records what would be blocked. |
-| `blockOnInferred` | `false` | Also block on inferred-only staleness (real-repo recall is near 1%). |
+| `blockOnInferred` | `false` | Also block on inferred-only staleness. |
 | `autoVerifyOnIdle` | `false` | Run detected tests on idle and auto-verify on success. |
 
-## Data layout
+## Evaluation
 
-```text
-<DSH_HOME>/agent-graph/projects/<project_id>/
-  project.json       # project identity, root, timestamps
-  graph.json         # nodes, edges, duplicate aliases, lastIndexAt
-  events.jsonl       # bounded event journal
-  changes.jsonl      # change ledger (actor/session)
-  evidence.jsonl     # verification evidence
-  failures.jsonl     # autoverify / lock-conflict failures
-  locks.json         # advisory artifact leases
-  version-lock.json  # hash + edge snapshot
-  snapshots/         # last N index snapshots
-  labels.json        # optional cached UI labels
-```
-
-## Evaluation (real repositories)
-
-Measured on three open-source repositories at a pinned HEAD, using real commit
-co-change as the proxy for "what a linear agent would miss". A linear agent only sees
-the trigger file (recall 0 by definition); the graph is scored on whether it reopens the
-other files touched by the same commit.
+Measured on three open-source repositories with real commit co-change as the proxy for
+"what a linear agent would miss". A linear agent sees only the trigger file; the graph is
+scored on whether it reopens the other files touched by the same commit.
 
 | Repository | Static edges | Coupled recall | Code-only recall | Inferred-only recall |
 |---|---:|---:|---:|---:|
@@ -122,25 +158,37 @@ other files touched by the same commit.
 | `koajs/koa` | 91 | 85.6% | **92.7%** | 1.0% |
 | `pytest-dev/pluggy` | 71 | 92.4% | **94.8%** | 0.0% |
 
-Test mapping (tests → source) is validated against real execution coverage on pluggy:
+Test mapping against real execution coverage (pluggy):
 
-- file-level: **precision 100%, recall 93.2%**;
-- case-level (pytest-cov contexts): **precision 56.0%, recall 92.4%**.
+| Level | Precision | Recall |
+|---|---:|---:|
+| test file → source | 100% | 93.2% |
+| test case → source | 56.0% | 92.4% |
 
-The second number is the important caveat: tests edges are a *hint about which tests may
-be affected*, not proof that a test executes a function. See `docs/EVALUATION.md`.
+The second row is the important caveat: tests edges are a *hint about which tests may be
+affected*, not proof that a test executes a function. See [Evaluation](docs/EVALUATION.md).
 
 ## Limitations
 
 - Static parsing is regex-based, not a full AST. Aliases, generated files, complex
-  monorepos, and framework-specific magic can be missed.
-- `inferred` edges are weak; they never block by default.
-- The index window is bounded (default 900 files); very large repos are partially indexed.
+  monorepos and framework magic can be missed.
+- `inferred` edges are weak and never block by default.
+- The index window is bounded; very large repositories are partially indexed.
 - Media assets get a content hash, not perceptual/visual verification.
-- The web UI strings are currently Chinese-first; English localization is a separate task.
-- No human A/B study has been completed yet. Agent-level pilots are in `docs/EVALUATION.md`;
-  do not present them as human evidence.
+- The Web UI strings are currently Chinese-first; English localization is a separate task.
+- No human A/B study has been completed.
 - The plugin is a consistency layer, not a security boundary.
+
+## Repository layout
+
+```text
+lib/core/graph.js     core graph, indexing, gate, evidence, locks, version lock
+lib/index.js          DSH Host adapter: tools, HTTP, events, guard
+lib/client.js         Web UI adapter: change review, 2D/3D graph, node detail
+lib/core/test.mjs     unit tests
+scripts/              evaluation, stress, coverage and report scripts
+docs/                 architecture, evaluation, security
+```
 
 ## Documentation
 
