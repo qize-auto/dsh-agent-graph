@@ -1,0 +1,5 @@
+# dsh-agent-graph bundle layer.
+# The row loads this package's main entry as the Host half (a plain Cordis plugin).
+- insert:
+    - id: dsh-agent-graph
+      name: dsh-agent-graph

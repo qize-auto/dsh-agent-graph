@@ -1,0 +1,27 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Unit tests
+        run: node lib/core/test.mjs
+
+      - name: Synthetic evaluation
+        run: node scripts/eval.mjs
+
+      - name: Stress test
+        run: node scripts/stress.mjs "$RUNNER_TEMP/stress-report.md"
+
+      - name: Test mapping (no external repos)
+        run: node -e "console.log('real-repo checks require AG_REAL_REPOS; skipped in CI')"

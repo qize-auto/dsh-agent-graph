@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Project graph">
+  <rect width="64" height="64" rx="12" fill="#101820"/>
+  <g stroke="#5fd0ff" stroke-width="1.6" opacity="0.85">
+    <path d="M16 46 L30 26" />
+    <path d="M30 26 L48 34" />
+    <path d="M30 26 L44 50" />
+    <path d="M16 46 L34 52" />
+    <path d="M34 52 L48 34" />
+  </g>
+  <circle cx="30" cy="26" r="5" fill="#5fd0ff"/>
+  <circle cx="16" cy="46" r="4" fill="#3ad29f"/>
+  <circle cx="48" cy="34" r="4" fill="#f2b84b"/>
+  <circle cx="44" cy="50" r="4" fill="#ff7a7a"/>
+  <circle cx="34" cy="52" r="3.4" fill="#9aa7b4"/>
+</svg>

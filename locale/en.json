@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Agent graph",
+    "description": "Per-project artifact graph: auto-indexing, change impact, completion gate, and a graph view for long tasks."
+  }
+}
