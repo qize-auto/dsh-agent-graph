@@ -17,6 +17,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { parseLog, scoreHistory } from './history-score.mjs'
 import { ProjectStore } from '../lib/core/graph.js'
 import { defaultReportPath } from './report-path.mjs'
 
@@ -30,51 +31,10 @@ if (!repos.length) {
   process.exit(2)
 }
 
-function gitCommits(repo, limit = 120) {
-  const out = execFileSync(
-    'git',
-    ['-C', repo, 'log', '--name-only', '--pretty=format:__COMMIT__', '-n', String(limit)],
-    { encoding: 'utf8', timeout: 30000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
-  )
-  const groups = []
-  let current = null
-  for (const raw of out.split(/\r?\n/)) {
-    const line = raw.trim()
-    if (line === '__COMMIT__') {
-      current = []
-      groups.push(current)
-    } else if (line && current) {
-      current.push(line)
-    }
-  }
-  return groups.map((files) => [...new Set(files)])
-}
-
-function impactWith(store, rel, filter, depth = 8) {
-  const reverse = new Map()
-  for (const edge of store.graph.edges) {
-    if (!filter(edge)) continue
-    if (!reverse.has(edge.to)) reverse.set(edge.to, [])
-    reverse.get(edge.to).push(edge.from)
-  }
-  const direct = [...new Set(reverse.get(rel) || [])]
-  const seen = new Set([rel, ...direct])
-  let frontier = [...direct]
-  const transitive = []
-  for (let level = 1; level < Math.min(8, depth); level += 1) {
-    const next = []
-    for (const current of frontier) {
-      for (const dependent of reverse.get(current) || []) {
-        if (seen.has(dependent)) continue
-        seen.add(dependent)
-        next.push(dependent)
-        transitive.push(dependent)
-      }
-    }
-    frontier = next
-    if (!frontier.length) break
-  }
-  return new Set([rel, ...direct, ...transitive])
+function git(repo, ...args) {
+  return execFileSync('git', ['-C', repo, ...args], {
+    encoding: 'utf8', timeout: 30000, windowsHide: true, maxBuffer: 16 * 1024 * 1024,
+  })
 }
 
 const report = []
@@ -94,47 +54,8 @@ for (const repo of repos) {
   const byProvenance = {}
   for (const edge of store.graph.edges) byProvenance[edge.provenance || 'unknown'] = (byProvenance[edge.provenance || 'unknown'] || 0) + 1
   const staticEdges = (byProvenance.static || 0) + (byProvenance.imports || 0)
-  const isNode = (rel) => Boolean(store.graph.nodes[rel])
-  const isDoc = (rel) => {
-    const node = store.graph.nodes[rel]
-    if (node && node.kind === 'doc') return true
-    return /\.(md|rst)$/i.test(rel) || /(^|\/)(docs?|changelog|changes|history)(\.|\/|$)/i.test(rel)
-  }
-  const commits = gitCommits(repo, 150)
-  const rows = []
-  const allRows = []
-  for (const files of commits) {
-    const changed = files.filter(isNode)
-    if (changed.length < 2 || changed.length > 12) continue
-    const codeTriggers = changed.filter((rel) => store.graph.nodes[rel].kind === 'code')
-    if (!codeTriggers.length) continue
-    let best = null
-    for (const trigger of codeTriggers) {
-      const others = changed.filter((rel) => rel !== trigger)
-      if (!others.length) continue
-      const codeOthers = others.filter((rel) => !isDoc(rel))
-      const all = impactWith(store, trigger, () => true)
-      const inferred = impactWith(store, trigger, (edge) => (edge.provenance || 'inferred') === 'inferred')
-      const nonInferred = impactWith(store, trigger, (edge) => (edge.provenance || 'inferred') !== 'inferred')
-      const coveredAll = others.filter((rel) => all.has(rel)).length
-      const coveredCode = codeOthers.filter((rel) => all.has(rel)).length
-      const row = {
-        trigger,
-        changed: changed.length,
-        others: others.length,
-        codeOthers: codeOthers.length,
-        recallAll: Number((coveredAll / others.length).toFixed(3)),
-        recallCode: codeOthers.length ? Number((coveredCode / codeOthers.length).toFixed(3)) : 1,
-        recallInferred: Number((others.filter((rel) => inferred.has(rel)).length / others.length).toFixed(3)),
-        recallNonInferred: Number((others.filter((rel) => nonInferred.has(rel)).length / others.length).toFixed(3)),
-      }
-      if (!best || row.recallAll > best.recallAll || (row.recallAll === best.recallAll && row.recallCode > best.recallCode)) best = row
-    }
-    if (!best) continue
-    allRows.push(best)
-    if (best.recallAll > 0) rows.push(best)
-  }
-  const mean = (list, key) => (list.length ? list.reduce((sum, row) => sum + row[key], 0) / list.length : 0)
+  const head = git(repo, 'rev-parse', 'HEAD').trim()
+  const commits = parseLog(git(repo, 'log', '--name-only', '-z', '--pretty=format:%x00%H%x00', '-n', '150', head))
   report.push({
     repo: name,
     nodes: index.files,
@@ -142,42 +63,46 @@ for (const repo of repos) {
     staticEdges,
     byProvenance,
     indexMs,
-    commits: rows.length,
-    coupledCommits: rows.length,
-    allCommits: allRows.length,
-    meanRecallAll: Number(mean(rows, 'recallAll').toFixed(3)),
-    meanRecallCode: Number(mean(rows.filter((row) => row.codeOthers > 0), 'recallCode').toFixed(3)),
-    meanRecallInferred: Number(mean(rows, 'recallInferred').toFixed(3)),
-    meanRecallNonInferred: Number(mean(rows, 'recallNonInferred').toFixed(3)),
-    meanRecallAllCommits: Number(mean(allRows, 'recallAll').toFixed(3)),
-    fullCoverageCommits: rows.filter((row) => row.recallAll === 1).length,
-    fullCoverageCode: rows.filter((row) => row.codeOthers > 0 && row.recallCode === 1).length,
-    codeCommits: rows.filter((row) => row.codeOthers > 0).length,
-    rows: rows.slice(0, 20),
+    head, truncated: index.truncated, limits: index.limits,
+    ...scoreHistory(store.graph, commits),
   })
 }
 
+const pct = value => value === null ? 'n/a' : (value * 100).toFixed(1) + '%'
 const lines = [
   '# Real-repository impact evaluation',
   '',
-  `- generated: ${new Date().toISOString()}`,
-  '- proxy: a commit\'s other changed files are "what a linear agent would miss"',
-  '- linear baseline recall of those other files = 0 by definition',
-  '- code-only recall excludes docs/changelog, which an import graph cannot see',
+  'Generated ' + new Date().toISOString(),
   '',
-  '| repo | nodes | edges | static | coupled commits | all commits | recall (coupled) | recall (code only) | recall (inferred) | full coverage | code full coverage | index ms |',
-  '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
-  ...report.map((r) => `| ${r.repo} | ${r.nodes} | ${r.edges} | ${r.staticEdges} | ${r.coupledCommits} | ${r.allCommits} | ${(r.meanRecallAll * 100).toFixed(1)}% | ${(r.meanRecallCode * 100).toFixed(1)}% | ${(r.meanRecallInferred * 100).toFixed(1)}% | ${r.fullCoverageCommits}/${r.coupledCommits} | ${r.fullCoverageCode}/${r.codeCommits} | ${r.indexMs} |`),
+  'The first code path in Git order is fixed before scoring. All eligible commits count, including zero hits.',
+  'We use 2–12 paths still indexed at HEAD and up to eight reverse hops. Only kind=code counts in the code subset.',
+  'Recall is a mean across commits. Candidate overlap divides hits by all suggested paths across commits.',
+  'HEAD can differ from historical trees. Co-change is a proxy and does not establish necessary edits or time saved.',
   '',
-  '## Provenance',
-  ...report.flatMap((r) => [`- ${r.repo}: ${JSON.stringify(r.byProvenance)}`]),
+  '| repo | HEAD | scanned | eligible | zero hits | recall | code recall | code n | hints alone | hits / candidates | overlap | index ms |',
+  '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
+  ...report.map(r => '| ' + [r.repo, r.head, r.scanned, r.allCommits, r.zeroHits, pct(r.firstRecall),
+    pct(r.firstCodeRecall), r.firstCodeCommits, pct(r.firstInferred), r.firstHits + '/' + r.firstCandidates,
+    pct(r.firstPrecision), r.indexMs].join(' | ') + ' |'),
+  '',
+  '## Historical comparison only',
+  '',
+  'The original metric picks the best code trigger after seeing the answer. Its positive subset also drops zero-hit commits.',
+  '',
+  '| repo | nodes | edges | static | positive n | best all | best positive | non-doc positive | hints positive |',
+  '|---|---:|---:|---:|---:|---:|---:|---:|---:|',
+  ...report.map(r => '| ' + [r.repo, r.nodes, r.edges, r.staticEdges, r.coupledCommits,
+    pct(r.meanRecallAllCommits), pct(r.meanRecallAll), pct(r.meanRecallCode), pct(r.meanRecallInferred)].join(' | ') + ' |'),
+  '',
+  ...report.map(r => '- ' + r.repo + ' ' + JSON.stringify({ byProvenance: r.byProvenance, limits: r.limits })),
 ]
 fs.writeFileSync(outPath, lines.join('\n'))
-// Regression thresholds: a parser/graph change that drops real-repo recall must fail loudly.
 const thresholds = { click: 0.45, koa: 0.75, pluggy: 0.80 }
-const regressions = report.filter((r) => thresholds[r.repo] !== undefined && r.meanRecallAll < thresholds[r.repo])
-if (regressions.length) {
-  console.error('real-eval regression:', regressions.map((r) => `${r.repo}=${(r.meanRecallAll * 100).toFixed(1)}% < ${(thresholds[r.repo] * 100)}%`).join(', '))
-  process.exitCode = 1
+for (const r of report) {
+  if (r.truncated || !r.allCommits || !r.firstHits ||
+      (Object.hasOwn(thresholds, r.repo) && r.meanRecallAll < thresholds[r.repo])) {
+    console.error('Incomplete data or regression for', r.repo, r.limits)
+    process.exitCode = 1
+  }
 }
-console.log(JSON.stringify({ outPath, report: report.map(({ rows, ...rest }) => rest) }, null, 2))
+console.log(JSON.stringify({ outPath, report }, null, 2))

@@ -80,14 +80,20 @@ for (const repo of repos) {
   const testRels = Object.keys(store.graph.nodes).filter((rel) => isTestFile(rel))
   const unmapped = testRels.filter((test) => !testEdges.some((edge) => edge.from === test))
   let collected = null
-  try {
+  // Collection may execute repository hooks. Keep the default evaluation static.
+  if (process.env.AG_COLLECT_PYTEST === '1') try {
     const out = execFileSync('python', ['-m', 'pytest', '--collect-only', '-q'], {
       cwd: repo, encoding: 'utf8', timeout: 30000, windowsHide: true, maxBuffer: 4 * 1024 * 1024,
     })
     const lines = out.split(/\r?\n/).filter((line) => line.includes('::'))
     if (lines.length) collected = lines.length
   } catch {
-    collected = null
+    console.error('pytest collection failed for', name)
+    process.exitCode = 1
+  }
+  if (result.truncated) {
+    console.error('incomplete test map for', name, result.limits)
+    process.exitCode = 1
   }
   report.push({
     repo: name,
@@ -113,6 +119,7 @@ const lines = [
   '# Test-to-source mapping evaluation',
   '',
   `- generated: ${new Date().toISOString()}`,
+  '- File reachability estimates do not measure executed lines or individual test cases.',
   '- import-backed edges come from static imports in test files; name-based edges are fallback only',
   '',
   '| repo | test files | mapped | verifies edges | import-backed | name-based | code sources | direct covered | effective covered | effective coverage | name precision | pytest collected |',

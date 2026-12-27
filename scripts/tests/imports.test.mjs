@@ -80,3 +80,12 @@ test('changing a re-export moves the edge without a stale parse cache', (t) => {
   assert.deepEqual(targets(store, 'view.ts'), ['b.ts', 'index.ts'])
   assert.equal(store.graph.nodes['view.ts'].state, 'stale')
 })
+
+test('test package markers do not imply test coverage of unrelated initializers', (t) => {
+  const { store } = fixture(t, {
+    'src/lib/__init__.py': 'value = 42',
+    'tests/__init__.py': '',
+    'tests/test_library.py': 'def test_value(): pass',
+  })
+  assert.equal(store.graph.edges.filter(e => e.type === 'verifies').length, 0)
+})

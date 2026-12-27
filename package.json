@@ -64,6 +64,9 @@
     "testmap": "node scripts/test-map-eval.mjs",
     "pertest": "node scripts/per-test-coverage.mjs",
     "casecov": "node scripts/case-coverage.mjs",
-    "check": "node scripts/check.mjs"
+    "check": "node scripts/check.mjs",
+    "check:full": "node scripts/check.mjs --full",
+    "benchmark": "node scripts/benchmark.mjs",
+    "mutations": "node scripts/mutation-check.mjs"
   }
 }

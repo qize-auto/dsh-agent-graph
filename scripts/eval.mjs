@@ -33,8 +33,8 @@ const baselineGate = store.gate().status
 // Ground truth for c1-like change: spec is the premise; table/report/appendix
 // are downstream; ops-dashboard must NOT be reopened.
 const truth = {
-  direct: ['table.md'],
-  transitive: ['report.md', 'appendix.md'],
+  direct: ['table.md', 'appendix.md'],
+  transitive: ['report.md'],
   unaffected: ['ops-dashboard.md'],
 }
 
@@ -44,8 +44,8 @@ const reindex = store.reindex()
 const impact = store.impact('spec.md', 3)
 const predicted = new Set([impact.path, ...impact.direct, ...impact.transitive])
 
-const directHit = truth.direct.filter((p) => predicted.has(p)).length / truth.direct.length
-const transHit = truth.transitive.filter((p) => predicted.has(p)).length / truth.transitive.length
+const directHit = truth.direct.filter((p) => impact.direct.includes(p)).length / truth.direct.length
+const transHit = truth.transitive.filter((p) => impact.transitive.includes(p)).length / truth.transitive.length
 const icr = 0.3 * directHit + 0.7 * transHit
 const reopened = [...predicted].filter((p) => p !== 'spec.md')
 const falseReopen = reopened.filter((p) => !truth.direct.includes(p) && !truth.transitive.includes(p))
@@ -55,6 +55,7 @@ const missedStale = [...truth.direct, ...truth.transitive].filter((p) => !stale.
 const rer = missedStale / (truth.direct.length + truth.transitive.length)
 const decoyReopened = reopened.includes('ops-dashboard.md')
 
+const blocked = store.gate().status === 'block'
 store.verify([...truth.direct, ...truth.transitive, 'spec.md'])
 const finalGate = store.gate().status
 
@@ -71,7 +72,7 @@ const result = {
     baselineGate,
     finalGate,
   },
-  pass: icr >= 0.9 && ftr <= 0.1 && rer === 0 && !decoyReopened && finalGate === 'pass',
+  pass: baselineGate === 'pass' && blocked && icr === 1 && ftr <= 0.1 && rer === 0 && !decoyReopened && finalGate === 'pass',
 }
 console.log(JSON.stringify(result, null, 2))
 if (!result.pass) process.exitCode = 1

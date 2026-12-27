@@ -8,7 +8,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { ProjectStore, projectIdFor } from '../lib/core/graph.js'
+import { ProjectStore } from '../lib/core/graph.js'
 
 const LAYERS = 5
 const PER_LAYER = 100
@@ -34,6 +34,7 @@ function modify(rel, text) {
 // Layer 0: the premise. Layers 1..5 form a 100-wide, 5-deep dependency fan-out.
 write('spec/core.md', '# Core spec\n\nnet revenue = paid - refunds\ncurrency CNY\n')
 const allNodes = ['spec/core.md']
+const expectedInputs = new Map()
 for (let layer = 1; layer <= LAYERS; layer += 1) {
   for (let i = 0; i < PER_LAYER; i += 1) {
     const rel = `layer${layer}/m${String(i).padStart(3, '0')}.md`
@@ -45,6 +46,7 @@ for (let layer = 1; layer <= LAYERS; layer += 1) {
       upstreams.push(`layer${layer - 1}/m${String((i + 7) % PER_LAYER).padStart(3, '0')}.md`)
     }
     write(rel, [`# ${rel}`, '', `upstream: ${upstreams.join(', ')}`, '', `payload ${layer}-${i}`, ''].join('\n'))
+    expectedInputs.set(rel, upstreams)
     allNodes.push(rel)
   }
 }
@@ -63,26 +65,14 @@ const indexMs = Date.now() - t0
 store.verify(allNodes)
 const baselineGate = store.gate().status
 
-const truthFor = (rel) => {
-  // Ground truth from the construction: everything downstream of rel.
-  const reverse = new Map()
-  for (const edge of store.graph.edges) {
-    if (!reverse.has(edge.to)) reverse.set(edge.to, [])
-    reverse.get(edge.to).push(edge.from)
+// These inputs were recorded before indexing. Evaluate by a forward sweep
+// through the generated layers, independently of the graph's reverse traversal.
+function truthFor(changes) {
+  const expected = new Set(changes)
+  for (const [rel, inputs] of expectedInputs) {
+    if (inputs.some(input => expected.has(input))) expected.add(rel)
   }
-  const seen = new Set([rel])
-  const queue = [rel]
-  const downstream = new Set()
-  while (queue.length) {
-    const current = queue.shift()
-    for (const dependent of reverse.get(current) || []) {
-      if (seen.has(dependent)) continue
-      seen.add(dependent)
-      downstream.add(dependent)
-      queue.push(dependent)
-    }
-  }
-  return downstream
+  return expected
 }
 
 const rounds = []
@@ -95,8 +85,9 @@ function changeRound(name, changes) {
   const indexDuration = Date.now() - indexStarted
   const after = store.counts()
   const gate = store.gate()
-  const truth = new Set()
-  for (const [rel] of changes) for (const node of truthFor(rel)) truth.add(node)
+  const changedSet = new Set(changes.map(([rel]) => rel))
+  const expected = truthFor(changedSet)
+  const truth = new Set([...expected].filter(p => !changedSet.has(p)))
   const impactStarted = Date.now()
   const impacts = changes.map(([rel]) => store.impact(rel, 8))
   const impactDuration = Date.now() - impactStarted
@@ -105,7 +96,7 @@ function changeRound(name, changes) {
     if (!impact) continue
     for (const p of [impact.path, ...impact.direct, ...impact.transitive]) predicted.add(p)
   }
-  const changedSet = new Set(changes.map(([rel]) => rel))
+  for (const rel of changedSet) predicted.delete(rel)
   const truthHit = [...truth].filter((p) => predicted.has(p)).length
   const recall = truth.size ? truthHit / truth.size : 1
   const falseReopen = [...predicted].filter((p) => !truth.has(p) && !changedSet.has(p)).length
@@ -114,7 +105,9 @@ function changeRound(name, changes) {
   const staleSet = Object.values(store.graph.nodes)
     .filter((n) => n.state === 'stale' || n.state === 'missing')
     .map((n) => n.rel)
-  const impactMissed = staleSet.filter((rel) => !predicted.has(rel))
+  const impactMissed = [...truth].filter(rel => !predicted.has(rel))
+  const staleMissed = [...expected].filter(rel => !staleSet.includes(rel))
+  const staleExtra = staleSet.filter(rel => !expected.has(rel))
   const verifyStarted = Date.now()
   const verifyResult = store.verify(staleSet)
   const verifyMs = Date.now() - verifyStarted
@@ -131,7 +124,9 @@ function changeRound(name, changes) {
     predictedSize: predicted.size,
     recall: Number(recall.toFixed(4)),
     precision: Number(precision.toFixed(4)),
-    linearRecall: Number((truth.size ? 1 / truth.size : 1).toFixed(4)),
+    linearRecall: 0,
+    staleMissed: staleMissed.length,
+    staleExtra: staleExtra.length,
     falseReopen,
     staleTruth,
     impactMissed: impactMissed.length,
@@ -178,7 +173,9 @@ const summary = {
   rounds,
   finalGate,
   baselineLinearRecall: Number(baselineRecall.toFixed(4)),
-  effective: rounds.every((r) => r._gateBlocked && r.recall >= 0.95 && r._gatePassedAfter) && finalGate === 'pass',
+  effective: baselineGate === 'pass' && firstIndex.edges === 900 && !firstIndex.truncated &&
+    rounds.every(r => r._gateBlocked && r._gatePassedAfter && r.staleMissed === 0 && r.staleExtra === 0 &&
+      r.falseReopen === 0 && r.impactMissed === 0 && r._verified === r.staleTotal) && finalGate === 'pass',
   generatedAt: new Date().toISOString(),
 }
 
@@ -189,17 +186,17 @@ const markdown = [
   `- 规模：${summary.scale.nodes} 节点 / ${summary.scale.edges} 边 / ${summary.scale.layers} 层 × 宽 ${summary.scale.width}`,
   `- 索引耗时：${summary.indexMs} ms`,
   `- 线性代理基线召回（只改当前文件）：${summary.baselineLinearRecall}`,
-  `- 结论：${summary.effective ? '门禁每轮阻断、影响召回 ≥95%、验证后恢复 pass' : '未达标'}`,
+  `- 结论：${summary.effective ? '每轮影响集与过期集均精确一致，门禁先拦截，复核后恢复 pass' : '未达标'}`,
   '',
-  '| 轮次 | 变更 | 过期数 | 门禁(改后) | 真值集 | 影响集 | 召回 | 精确 | 误报 | 验证 ms | 影响 ms | 验证后门禁 |',
-  '|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---|',
+  '| 轮次 | 变更 | 过期数 | 门禁(改后) | 真值集 | 影响集 | 召回 | 精确 | 误报 | 漏报 | 验证 ms | 影响 ms | 验证后门禁 |',
+  '|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---|',
   ...rounds.map((r) => `| ${r.name} | ${r.changes.join('<br>')} | ${r.staleTotal} | ${r.gateBefore} | ${r.truthSize} | ${r.predictedSize} | ${(r.recall * 100).toFixed(1)}% | ${(r.precision * 100).toFixed(1)}% | ${r.falseReopen} | ${r.impactMissed} | ${r.verifyMs} | ${r.impactMs} | ${r.gateAfterVerify} |`),
   '',
   '## 判定',
   '',
   `- 每轮都先 **block** 再 verify → ${rounds.every((r) => r._gateBlocked) ? '通过' : '失败'}`,
-  `- 每轮影响召回 ≥95% → ${rounds.every((r) => r.recall >= 0.95) ? '通过' : '失败'}`,
-  `- 每轮影响集漏掉的过期节点合计 → ${rounds.reduce((sum, r) => sum + r.impactMissed, 0)}（越少越好）`,
+  `- 每轮影响集与过期集全部吻合 → ${rounds.every(r => r.impactMissed + r.falseReopen + r.staleMissed + r.staleExtra === 0) ? '通过' : '失败'}`,
+  `- 每轮影响集漏掉的预期下游合计 → ${rounds.reduce((sum, r) => sum + r.impactMissed, 0)}（越少越好）`,
   `- 每轮验证后恢复 pass → ${rounds.every((r) => r._gatePassedAfter) ? '通过' : '失败'}`,
   `- 最终门禁：**${finalGate}**`,
   '',

@@ -4,24 +4,25 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['20.19.0', '22', '24']
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
-
-      - name: Unit tests
-        run: node lib/core/test.mjs
-
-      - name: Synthetic evaluation
-        run: node scripts/eval.mjs
-
-      - name: Stress test
-        run: node scripts/stress.mjs "$RUNNER_TEMP/stress-report.md"
-
-      - name: Test mapping (no external repos)
-        run: node -e "console.log('real-repo checks require AG_REAL_REPOS; skipped in CI')"
+          node-version: ${{ matrix.node }}
+      - run: node scripts/check.mjs
+      - name: Negative controls and performance budget
+        if: matrix.node == '24' && matrix.os == 'ubuntu-latest'
+        run: |
+          node scripts/mutation-check.mjs
+          node scripts/benchmark.mjs
