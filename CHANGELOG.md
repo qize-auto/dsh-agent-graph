@@ -2,6 +2,7 @@
 
 ## Local branch after 0.1.0
 
+- Keep new files blocking until first review, even after an advisory dependency changes.
 - Use 知变 for the Chinese product name, Web tab and offline command. Preserve plugin and API IDs.
 - Allow version 2 offline policies to exclude named top-level runtime directories before scanning.
   The policy remains bound to the baseline. Version 1 edge lists continue to work.

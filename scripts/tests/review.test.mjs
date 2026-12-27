@@ -98,8 +98,29 @@ test('new files require review, out-of-tree state and valid endpoints are enforc
   write('new.py', 'x = 1')
   const check = run('check')
   assert.equal(check.exit, 1)
+  assert.equal(check.gate, 'block')
+  assert.ok(check.reasons.some(s => s.includes('first review')))
+  assert.equal(run('plan', '--path', 'pricing.py').gate, 'block')
   assert.deepEqual(check.added, ['new.py'])
   assert.deepEqual(check.required.map(r => r.path), ['new.py'])
+})
+
+test('a later hint cannot downgrade a new file before its first review', t => {
+  const { run, write } = setup(t)
+  run('init')
+  write('new-guide.md', 'See pricing.py')
+  assert.equal(run('check').exit, 1)
+  write('pricing.py', 'def quote(): return 2')
+  const pending = run('check')
+  assert.ok(pending.required.some(r => r.path === 'new-guide.md'))
+  assert.ok(!pending.hints.some(r => r.path === 'new-guide.md'))
+  const result = run('accept', '--revision', pending.revision, '--path', 'new-guide.md',
+    '--actor', 'fixture', '--note', 'Checked a single new file')
+  assert.equal(result.accepted, 1)
+  assert.equal(result.exit, 1)
+  assert.ok(!result.required.some(r => r.path === 'new-guide.md'))
+  write('pricing.py', 'def quote(): return 3')
+  assert.ok(run('check').hints.some(r => r.path === 'new-guide.md'))
 })
 
 test('v2 excludes only named root data directories before reading and locks the scope', t => {

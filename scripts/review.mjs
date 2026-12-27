@@ -72,6 +72,7 @@ function report(store, paths, accepted) {
   const gate = store.gate({ rescan: false })
   const { files } = read(store.versionLockPath())
   const required = [], hints = [], added = [], removed = [], changed = []
+  let pendingNew = 0
   const reasons = new Map(contracts.map(e => [e.from + '\0' + e.to, e.reason]))
   const emit = (rel, { via, distance, provenance }, hard) => {
     const row = { path: rel, via, distance, provenance: hard ? provenance : 'inferred',
@@ -83,11 +84,19 @@ function report(store, paths, accepted) {
     const isNew = !Object.hasOwn(files, rel)
     if (isNew) added.push(rel)
     else if (files[rel].hash !== node.hash) changed.push(rel)
+    const needsFirstReview = isNew && !node.verifiedHash
+    if (needsFirstReview) pendingNew++
     if (action === 'plan') continue
-    if (node.state === 'stale') {
+    if (needsFirstReview) {
+      emit(rel, { via: 'added', distance: 0, provenance: 'self' }, true)
+    } else if (node.state === 'stale') {
       const provenance = node.invalidatedByProvenance
       emit(rel, { via: node.invalidatedBy, provenance, distance: node.invalidatedDistance }, isHard(provenance))
-    } else if (isNew && node.state !== 'verified') emit(rel, { via: 'added', distance: 0, provenance: 'self' }, true)
+    }
+  }
+  if (pendingNew) {
+    gate.status = 'block'
+    gate.reasons.push(pendingNew + ' new file(s) need first review')
   }
   for (const rel of Object.keys(files)) if (!Object.hasOwn(graph.nodes, rel)) removed.push(rel)
   if (action === 'plan') {
@@ -143,7 +152,7 @@ function show(r) {
   console.log('知变  |  操作 ' + r.action + '  |  门禁 ' + r.gate + '  |  修订号 ' + r.revision)
   if (r.excludeRootDirs.length) console.log('不扫描的顶层目录  ' + r.excludeRootDirs.join(', '))
   console.log('文件 ' + r.counts.files + '  |  未验证 ' + r.counts.unverified + '  |  已确认 ' + r.accepted)
-  console.log('修改 ' + r.changed.length + '  新增 ' + r.added.length + '  删除 ' + r.removed.length)
+  console.log('相对首次基线  修改 ' + r.changed.length + '  新增 ' + r.added.length + '  删除 ' + r.removed.length)
   console.log('建议检查的测试文件  ' + (r.tests.join(', ') || '未找到静态映射，需人工选择测试'))
   for (const [title, items] of [[action === 'plan' ? '确定依赖' : '待复核', r.required], ['提示', r.hints]]) {
     console.log(title + '  ' + items.length)
