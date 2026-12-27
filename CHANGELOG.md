@@ -2,6 +2,9 @@
 
 ## Local branch after 0.1.0
 
+- Use 知变 for the Chinese product name, Web tab and offline command. Preserve plugin and API IDs.
+- Allow version 2 offline policies to exclude named top-level runtime directories before scanning.
+  The policy remains bound to the baseline. Version 1 edge lists continue to work.
 - Keep deletion history for propagation. Traverse stale intermediates, cycles and deep paths.
 - Resolve Python nested relative imports and multiline TypeScript imports. Reuse parsing within one scan.
 - Validate graph schema and scan budgets. Reject out-of-date reviews and evidence write failures.

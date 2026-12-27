@@ -1,4 +1,7 @@
-# dsh-agent-graph
+# 知变 · dsh-agent-graph
+
+前提变了，哪些文件需要回头检查？知变沿依赖关系列出影响范围，分别保留待复核项、提示和当前版本的检查依据。
+[中文使用指南](docs/OFFLINE_REVIEW.md) 介绍如何在项目外保存状态。原包名、工具名和插件接口保持兼容。
 
 **A project artifact graph and consistency gate for DeepSeek Harness.**
 It tracks what an AI agent changed, what depends on it, what has been re-verified, and
