@@ -17,6 +17,7 @@
   },
   "files": [
     "lib",
+    "scripts/review.mjs",
     "locale/*.json",
     "icon.svg",
     "dsh.bundle.patch.yml",
@@ -67,6 +68,7 @@
     "check": "node scripts/check.mjs",
     "check:full": "node scripts/check.mjs --full",
     "benchmark": "node scripts/benchmark.mjs",
-    "mutations": "node scripts/mutation-check.mjs"
+    "mutations": "node scripts/mutation-check.mjs",
+    "review": "node scripts/review.mjs"
   }
 }

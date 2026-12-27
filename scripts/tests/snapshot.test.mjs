@@ -138,3 +138,14 @@ test('a deferred intermediate carries a change through to its consumers', (t) =>
   assert.equal(store.graph.nodes['end.js'].state, 'stale')
   assert.equal(store.graph.nodes['control.js'].state, 'verified')
 })
+
+test('generated test mappings share the edge budget', t => {
+  const { store } = fixture(t, { 'u.py': 'x = 1', 'tests/test_u.py': 'from u import x' })
+  store.options.maxEdges = 1
+  const current = store.reindex()
+  assert.equal(current.edges, 1)
+  assert.equal(current.truncated, true)
+  assert.equal(store.gate().status, 'block')
+  store.options.maxEdges = 2
+  assert.equal(store.gate().status, 'pass')
+})

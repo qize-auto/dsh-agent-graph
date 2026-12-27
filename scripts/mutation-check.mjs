@@ -40,7 +40,7 @@ function run(dir, suite) {
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-mutations-'))
 try {
   for (const p of ['package.json', 'lib', 'scripts']) {
-    fs.cpSync(path.join(root, p), path.join(dir, p), { recursive: true })
+    await fs.promises.cp(path.join(root, p), path.join(dir, p), { recursive: true })
   }
   for (const suite of new Set(cases.map(row => row[3]))) {
     const control = run(dir, suite)

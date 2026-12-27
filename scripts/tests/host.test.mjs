@@ -18,7 +18,7 @@ async function host(t, config = {}) {
   fs.writeFileSync(path.join(shim, 'package.json'), '{"type":"module","main":"index.js"}')
   fs.writeFileSync(path.join(shim, 'index.js'), 'const chain={default(){return this},description(){return this}}; export default new Proxy({},{get:()=>()=>chain})')
   fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}')
-  fs.cpSync(path.resolve(import.meta.dirname, '../../lib'), path.join(dir, 'lib'), { recursive: true })
+  await fs.promises.cp(path.resolve(import.meta.dirname, '../../lib'), path.join(dir, 'lib'), { recursive: true })
   const { apply } = await import(pathToFileURL(path.join(dir, 'lib/index.js')))
   const tools = new Map()
   let guard, handler

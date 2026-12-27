@@ -61,7 +61,6 @@ for (const repo of repos) {
       queue.push(dep)
     }
   }
-  const effectiveCovered = [...effective, ...seen].filter((rel) => codeSources.has(rel)).length
   const effectiveSet = new Set([...effective, ...seen])
   const effectiveCoveredCount = [...codeSources].filter((rel) => effectiveSet.has(rel)).length
   let plausibleNamed = 0
@@ -81,15 +80,16 @@ for (const repo of repos) {
   const unmapped = testRels.filter((test) => !testEdges.some((edge) => edge.from === test))
   let collected = null
   // Collection may execute repository hooks. Keep the default evaluation static.
-  if (process.env.AG_COLLECT_PYTEST === '1') try {
-    const out = execFileSync('python', ['-m', 'pytest', '--collect-only', '-q'], {
-      cwd: repo, encoding: 'utf8', timeout: 30000, windowsHide: true, maxBuffer: 4 * 1024 * 1024,
-    })
-    const lines = out.split(/\r?\n/).filter((line) => line.includes('::'))
-    if (lines.length) collected = lines.length
-  } catch {
-    console.error('pytest collection failed for', name)
-    process.exitCode = 1
+  if (process.env.AG_COLLECT_PYTEST === '1' && testRels.some(rel => rel.endsWith('.py'))) {
+    try {
+      const out = execFileSync('python', ['-m', 'pytest', '--collect-only', '-q'], {
+        cwd: repo, encoding: 'utf8', timeout: 30000, windowsHide: true, maxBuffer: 4 * 1024 * 1024,
+      })
+      collected = out.split(/\r?\n/).filter(line => line.includes('::')).length
+    } catch {
+      console.error('pytest collection failed for', name)
+      process.exitCode = 1
+    }
   }
   if (result.truncated) {
     console.error('incomplete test map for', name, result.limits)
