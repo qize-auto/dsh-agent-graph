@@ -16,6 +16,11 @@ It does not send project content to any remote service by itself.
   and, for proposals, perform a single-occurrence `find → replace` only after approval.
   High-risk proposals require explicit approval.
 
+- Offline review reads source and writes only the external state directory. A real-repository
+  evaluation is static by default. Opting into pytest collection executes repository hooks.
+- Limit the test runner to trusted checkouts. Timeouts bound the direct child process.
+  A spawned descendant may outlive the command on some platforms.
+
 ## Data
 
 - Graph data, evidence, change ledgers, locks and snapshots are local.

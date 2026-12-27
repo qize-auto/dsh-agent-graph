@@ -28,11 +28,10 @@ This plugin adds that state:
 
 ## Status
 
-- `0.1.0` public snapshot.
-- Core tests, synthetic evaluation, stress test and test-mapping checks pass locally.
-- Real-repository evaluation improves impact coverage over a linear baseline, but the
-  plugin is still a consistency aid, not a proven productivity multiplier.
-- A human A/B study has **not** been completed. Do not cite one.
+Local consistency work based on upstream `3be9262` (package version 0.1.0).
+This checkout has an opt-in [offline review workflow](docs/OFFLINE_REVIEW.md).
+Run `npm run check:full` to include negative controls and the edit benchmark.
+Human review time and productivity have yet to be measured.
 
 ## Features
 
@@ -53,19 +52,21 @@ This plugin adds that state:
   **not** block by default.
 
 ### Staleness and completion gate
-- Changed files become `stale`; reverse dependents become stale and record the upstream
-  that invalidated them.
+- Changes, including removals, propagate to surviving dependents. The graph records the
+  immediate cause, distance and strength of the path. A hint anywhere on the only path
+  keeps it advisory. An independent deterministic path can still block.
 - `gate()` returns `block / warn / pass`. A Host guard denies `present` and
   `update_goal(action=complete)` while blocked.
 - `gateMode=audit` records what would be blocked without denying it.
 
 ### Evidence and audit
-- `verify` records *why* a node is verified (test, typecheck, contract, differential,
-  human), not just a boolean.
-- `agent_graph_autoverify` runs the detected project test command and verifies stale nodes
-  only when tests pass.
-- Version lock snapshots node hashes/states and edges; audit reports content drift, state
-  drift and edge drift.
+- Call `agent_graph_gate` and supply the returned `revision` with the reviewed `paths`
+  and a short `detail` to `agent_graph_verify`. Refresh and review again if it changes.
+- `agent_graph_autoverify` records the outcome of a test command. Explicit review is
+  required to close individual files, documents and claims.
+- The completion check also scans for edits outside the Host. Missing coverage, unreadable
+  state and incomplete scans block the strict guard. Audit mode records the decision.
+- Version lock audits include content, state, provenance and confidence changes.
 
 ### Multi-agent primitives
 - Actor/session attribution in the change ledger.
@@ -117,7 +118,8 @@ cd agent-graph-plugin
 npm test            # core unit tests
 npm run eval        # synthetic A → B → C evaluation
 npm run stress      # 501-node / 900-edge stress run
-npm run check       # all of the above; real-repo checks are opt-in
+npm run check       # includes regression and adapter tests
+npm run check:full  # adds 10 targeted mutations and the 900-file workload
 ```
 
 Install as a local DSH bundle, then enable the `include:dsh-agent-graph` entry. Host code
@@ -139,34 +141,20 @@ npm run check
 | `maxFiles` | `900` | Maximum files indexed per project. |
 | `maxFileBytes` | `262144` | Skip text files larger than this. |
 | `maxTotalBytes` | `33554432` | Byte budget per indexing pass. |
-| `maxEdges` | `20000` | Maximum edges kept in one graph. |
+| `maxEdges` | `20000` | Generated edge budget. Existing declared evidence survives a reduced cap. |
 | `autoIndex` | `true` | Index on first use and refresh when files changed. |
 | `briefTokens` | `900` | Approximate per-turn brief budget. |
 | `gateMode` | `strict` | `strict` blocks; `audit` records what would be blocked. |
 | `blockOnInferred` | `false` | Also block on inferred-only staleness. |
-| `autoVerifyOnIdle` | `false` | Run detected tests on idle and auto-verify on success. |
+| `autoVerifyOnIdle` | `false` | Record the detected suite result on idle once per revision. |
 
 ## Evaluation
 
-Measured on three open-source repositories with real commit co-change as the proxy for
-"what a linear agent would miss". A linear agent sees only the trigger file; the graph is
-scored on whether it reopens the other files touched by the same commit.
-
-| Repository | Static edges | Coupled recall | Code-only recall | Inferred-only recall |
-|---|---:|---:|---:|---:|
-| `pallets/click` | 356 | 59.2% | **98.6%** | 0.7% |
-| `koajs/koa` | 91 | 85.6% | **92.7%** | 1.0% |
-| `pytest-dev/pluggy` | 71 | 92.4% | **94.8%** | 0.0% |
-
-Test mapping against real execution coverage (pluggy):
-
-| Level | Precision | Recall |
-|---|---:|---:|
-| test file → source | 100% | 93.2% |
-| test case → source | 56.0% | 92.4% |
-
-The second row is the important caveat: tests edges are a *hint about which tests may be
-affected*, not proof that a test executes a function. See [Evaluation](docs/EVALUATION.md).
+The primary comparison starts from the first changed code file and retains zero-hit
+commits. It also reports candidate volume so a longer review list remains visible.
+The previous best-trigger score is retained for historical comparisons in
+[Evaluation](docs/EVALUATION.md). Static test links only identify possible test files.
+Coverage and measured human review time require independent evidence.
 
 ## Limitations
 
@@ -192,6 +180,7 @@ docs/                 architecture, evaluation, security
 
 ## Documentation
 
+- [Offline review / 离线复核](docs/OFFLINE_REVIEW.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Evaluation](docs/EVALUATION.md)
 - [Security](docs/SECURITY.md)

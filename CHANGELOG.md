@@ -1,5 +1,15 @@
 # Changelog
 
+## Local branch after 0.1.0
+
+- Keep deletion history for propagation. Traverse stale intermediates, cycles and deep paths.
+- Resolve Python nested relative imports and multiline TypeScript imports. Reuse parsing within one scan.
+- Validate graph schema and scan budgets. Reject out-of-date reviews and evidence write failures.
+- Host migration requires a revision from status or gate for verification. Reload the matching Web client.
+- A passing project command now records suite evidence and leaves file decisions pending.
+- Add the optional offline review tool, fixed-trigger evaluation, independent stress truth, targeted
+  mutation controls and a multi-version test workflow. See [Offline review](docs/OFFLINE_REVIEW.md).
+
 ## 0.1.0 — 2026-11-14
 
 Initial public snapshot.
