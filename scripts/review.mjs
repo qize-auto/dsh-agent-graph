@@ -16,11 +16,17 @@ const digest = file => crypto.createHash('sha256').update(fs.readFileSync(file))
 const options = { maxFiles: 900, maxEdges: 20000, maxFileBytes: 262144, maxTotalBytes: 32 * 1024 * 1024 }
 const compare = (a, b) => (a.distance - b.distance) || a.path.localeCompare(b.path)
 
-function loadContracts(source) {
-  if (!source) return []
-  ensure(digest(source.path) === source.hash, 'Contract file changed. Inspect and initialize a new state directory.')
-  const value = read(source.path)
-  ensure(value.schemaVersion === 1 && Array.isArray(value.edges), 'Invalid contract schema')
+function loadPolicy(source) {
+  if (!source) return { ...options, contracts: [], excludeRootDirs: [] }
+  const bytes = fs.readFileSync(source.path)
+  ensure(crypto.createHash('sha256').update(bytes).digest('hex') === source.hash,
+    'Contract file changed. Inspect and initialize a new state directory.')
+  const value = JSON.parse(bytes.toString('utf8'))
+  const { schemaVersion, excludeRootDirs = [] } = value
+  ensure(Array.isArray(value.edges) && (schemaVersion === 1 && !('excludeRootDirs' in value) ||
+    schemaVersion === 2 && Array.isArray(value.excludeRootDirs)), 'Invalid contract schema')
+  ensure(excludeRootDirs.every(name => typeof name === 'string' && /^[\p{L}\p{N}_-][\p{L}\p{N}_.-]*$/u.test(name)),
+    'Use literal top-level directory names only')
   const seen = new Set()
   for (const { from, to, reason } of value.edges) {
     const key = from + '\0' + to
@@ -28,14 +34,14 @@ function loadContracts(source) {
       typeof reason === 'string' && reason.trim(), 'Invalid, duplicate or unexplained contract')
     seen.add(key)
   }
-  return value.edges
+  return { ...options, contracts: value.edges, excludeRootDirs }
 }
 
-function validate(store, edges) {
+function validate(store) {
   if (store.truncated || store.counts().deferred || !store.counts().files) {
     throw Error('Incomplete or empty index ' + JSON.stringify(store.graph.limits))
   }
-  for (const { from, to } of edges) {
+  for (const { from, to } of store.options.contracts) {
     for (const p of [from, to]) ensure(Object.hasOwn(store.graph.nodes, p), 'Missing contract endpoint ' + p)
   }
 }
@@ -43,12 +49,12 @@ function validate(store, edges) {
 function init(root, state, file) {
   ensure(!fs.existsSync(state), 'State exists. Reuse it with check or choose a new empty location.')
   const source = file ? { path: fs.realpathSync(file), hash: digest(file) } : null
-  const contracts = loadContracts(source)
+  const policy = loadPolicy(source)
   const tmp = fs.mkdtempSync(state + '.init-')
   try {
-    const store = new ProjectStore(root, tmp, { ...options, contracts })
+    const store = new ProjectStore(root, tmp, policy)
     store.reindex()
-    validate(store, contracts)
+    validate(store)
     const lock = store.createVersionLock()
     ensure(lock.ok, lock.error)
     fs.writeFileSync(path.join(tmp, 'baseline.json'), JSON.stringify({
@@ -61,8 +67,8 @@ function init(root, state, file) {
   }
 }
 
-function report(store, paths, contracts, accepted) {
-  const { graph } = store
+function report(store, paths, accepted) {
+  const { graph, options: { contracts, excludeRootDirs } } = store
   const gate = store.gate({ rescan: false })
   const { files } = read(store.versionLockPath())
   const required = [], hints = [], added = [], removed = [], changed = []
@@ -92,7 +98,7 @@ function report(store, paths, contracts, accepted) {
   const tests = [...new Set([...paths, ...required.map(r => r.path)].filter(isTestFile))]
   const exitCode = action !== 'plan' && (required.length || gate.status === 'block') ? 1 : 0
   return { schemaVersion: 1, action, revision: graph.revision, gate: gate.status, counts: gate.counts,
-    reasons: gate.reasons, paths, required, hints, tests, changed, added, removed, accepted, exitCode }
+    reasons: gate.reasons, excludeRootDirs, paths, required, hints, tests, changed, added, removed, accepted, exitCode }
 }
 
 function run() {
@@ -112,12 +118,12 @@ function run() {
   if (action === 'init') init(root, state, a.contracts)
   const base = read(path.join(state, 'baseline.json'))
   ensure(base.schemaVersion === 1 && base.root === root, 'Wrong baseline for project')
-  const contracts = loadContracts(base.source)
-  const store = new ProjectStore(root, state, { ...options, contracts })
+  const policy = loadPolicy(base.source)
+  const store = new ProjectStore(root, state, policy)
   ensure(store.lastIndexAt && base.lockHash === digest(store.versionLockPath()), 'Missing or changed baseline lock')
   const sync = store.refreshIfDirty(true)
   ensure(sync.ok, sync.error)
-  validate(store, contracts)
+  validate(store)
   const paths = [...new Set((a.path || []).map(p => p.replace(/\\/g, '/').replace(/^\.\//, '')))]
   if (action === 'plan' || action === 'accept') ensure(paths.length, 'Supply at least one --path')
   for (const p of paths) ensure(Object.hasOwn(store.graph.nodes, p), 'Unknown path ' + p)
@@ -128,13 +134,14 @@ function run() {
     ensure(result.ok, result.error)
     accepted = result.verified
   }
-  const result = report(store, paths, contracts, accepted)
+  const result = report(store, paths, accepted)
   fs.appendFileSync(path.join(state, 'review.jsonl'), JSON.stringify({ ts: new Date().toISOString(), ...result }) + '\n')
   return result
 }
 
 function show(r) {
-  console.log('操作 ' + r.action + '  |  门禁 ' + r.gate + '  |  修订号 ' + r.revision)
+  console.log('知变  |  操作 ' + r.action + '  |  门禁 ' + r.gate + '  |  修订号 ' + r.revision)
+  if (r.excludeRootDirs.length) console.log('不扫描的顶层目录  ' + r.excludeRootDirs.join(', '))
   console.log('文件 ' + r.counts.files + '  |  未验证 ' + r.counts.unverified + '  |  已确认 ' + r.accepted)
   console.log('修改 ' + r.changed.length + '  新增 ' + r.added.length + '  删除 ' + r.removed.length)
   console.log('建议检查的测试文件  ' + (r.tests.join(', ') || '未找到静态映射，需人工选择测试'))

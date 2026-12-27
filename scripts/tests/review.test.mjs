@@ -101,3 +101,33 @@ test('new files require review, out-of-tree state and valid endpoints are enforc
   assert.deepEqual(check.added, ['new.py'])
   assert.deepEqual(check.required.map(r => r.path), ['new.py'])
 })
+
+test('v2 excludes only named root data directories before reading and locks the scope', t => {
+  const { file, write, run } = setup(t)
+  const policy = { schemaVersion: 2, edges: [], excludeRootDirs: ['data'] }
+  fs.writeFileSync(file, JSON.stringify(policy))
+  write('data/ignored.json', 'x'.repeat(300000))
+  write('src/data/keep.py', 'a = 1')
+  const base = run('init', '--contracts', file)
+  assert.equal(base.exit, 0)
+  assert.deepEqual(base.excludeRootDirs, ['data'])
+  write('data/ignored.json', 'new')
+  assert.equal(run('check').revision, base.revision)
+  assert.equal(run('plan', '--path', 'data/ignored.json').exit, 2)
+  write('src/data/keep.py', 'a = 2')
+  const pending = run('check')
+  assert.equal(pending.exit, 1)
+  assert.deepEqual(pending.changed, ['src/data/keep.py'])
+  fs.writeFileSync(file, JSON.stringify({ ...policy, excludeRootDirs: [] }))
+  assert.equal(run('check').exit, 2)
+})
+
+test('ambiguous or invalid exclusions cannot silently change review coverage', t => {
+  const { file, state, run } = setup(t)
+  for (const [schemaVersion, excludeRootDirs] of [[1, ['data']], [2, ['../docs']], [2, ['.']],
+    [2, ['']], [2, ['a\\b']], [2, 'data'], [2, ['*']], [2, null], [3, []]]) {
+    fs.writeFileSync(file, JSON.stringify({ schemaVersion, edges: [], excludeRootDirs }))
+    assert.equal(run('init', '--contracts', file).exit, 2)
+    assert.equal(fs.existsSync(state), false)
+  }
+})
