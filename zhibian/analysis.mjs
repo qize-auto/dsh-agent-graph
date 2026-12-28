@@ -151,7 +151,8 @@ function restrictSymbol(index, root, symbol) {
     if (!incoming.has(provider)) incoming.set(provider, new Set())
     for (const edge of index.incoming.get(provider) || []) {
       if (selected && edge.type === 'imports' && edge.names.length && !edge.names.includes(selected)) continue
-      if (selected && edge.type === 'contract' && edge.names.length && !edge.names.includes(selected)) continue
+      if (selected && edge.type === 'contract' && edge.names.length && !edge.names.includes(selected))
+        continue
       incoming.get(provider).add(edge)
       if (edge.from === root) continue
       if (selected && edge.reexports) {
@@ -204,6 +205,56 @@ function graphDiff(a, b) {
   const removed = a.edges.filter((e) => !right.has(encode(e)))
   return { added, removed }
 }
+// Equal bytes are evidence for a possible move, never authority to transfer an identity or proof.
+// Group by content once so mass copies of the same template cannot produce a quadratic list.
+function contentTransitions(before, after, initial) {
+  const groups = new Map()
+  const changed = initial.filter((x) => !x.layer && x.before !== x.after && x.type !== 'unobserved')
+  for (const change of changed) {
+    if (!change.before || before.nodes[change.path]?.scope !== 'text') continue
+    if (!groups.has(change.before)) groups.set(change.before, { origins: [], destinations: [] })
+    groups.get(change.before).origins.push(change.path)
+  }
+  if (!groups.size) return []
+  for (const change of changed) {
+    const group = groups.get(change.after)
+    if (group && after.nodes[change.path]?.scope === 'text') group.destinations.push(change.path)
+  }
+  const matches = [...groups].filter(([, group]) => group.destinations.length)
+  if (!matches.length) return []
+  function counts(graph) {
+    const map = new Map()
+    for (const node of Object.values(graph.nodes)) {
+      if (node.scope === 'text' && groups.has(node.hash)) map.set(node.hash, (map.get(node.hash) || 0) + 1)
+    }
+    return map
+  }
+  function consumers(graph, paths) {
+    const index = indexEdges(graph)
+    return distinct(
+      paths.flatMap((p) => (index.incoming.get(p) || []).filter(strength).map((e) => e.from))
+    ).sort()
+  }
+  const left = counts(before)
+  const right = counts(after)
+  return matches.map(([hash, { origins, destinations }]) => {
+    const ambiguous = left.get(hash) !== 1 || right.get(hash) !== 1
+    const source = origins.length === 1 ? origins[0] : null
+    const occupant = source && Object.hasOwn(after.nodes, source) ? after.nodes[source] : null
+    return {
+      kind: ambiguous ? 'ambiguous' : occupant ? 'old_name_reused' : 'possible_move',
+      origins: origins.sort(),
+      destinations: destinations.sort(),
+      identity_confirmed: false,
+      old_version: hash,
+      current_version: occupant?.scope === 'text' ? occupant.hash : null,
+      former_consumers: consumers(before, origins),
+      new_consumers: consumers(after, destinations),
+      current_consumers: consumers(after, origins),
+    }
+  })
+}
+
 export function changes(before, after, options = {}) {
   const initial = []
   const listTruncated = after.gaps.some((x) => x.kind === 'max_files')
@@ -264,8 +315,20 @@ export function changes(before, after, options = {}) {
   const edge_delta = graphDiff(before, after)
   const rebinding = distinct([...edge_delta.added, ...edge_delta.removed].filter(strength).map((e) => e.from))
   const roots = distinct([...initial.map((x) => x.path), ...rebinding])
+  const slice = options.slice
+  if (slice) {
+    const expected = new Set(slice.roots)
+    ensure(
+      expected.size === roots.length && roots.every((root) => expected.has(root)),
+      'INCOMPLETE_ROOT',
+      '本轮起点与保存的记录不一致'
+    )
+  }
+  const selected = slice ? slice.roots.slice(slice.start, slice.end) : roots
+  const relevant = slice ? new Set(selected) : null
   const results = new Map()
   function add(rel, cause) {
+    if (relevant && !relevant.has(cause.root)) return
     let a = results.get(rel)
     if (!a) {
       a = { path: rel, hard: false, distance: Infinity, causes: [], roots: [] }
@@ -294,11 +357,19 @@ export function changes(before, after, options = {}) {
     ['before', before],
     ['after', after],
   ]) {
-    const r = track(indexEdges(graph), roots, { includeRoots: true, version, budget: options.budget })
+    const r = track(indexEdges(graph), selected, { includeRoots: true, version, budget: options.budget })
     incomplete ||= r.incomplete
     for (const row of r.downstream) for (const cause of row.causes) add(row.path, cause)
   }
-  return { initial, roots, edge_delta, affected: [...results.values()].sort(byDistance), incomplete }
+  const transitions = slice ? [] : contentTransitions(before, after, initial)
+  return {
+    initial,
+    roots,
+    edge_delta,
+    transitions,
+    affected: [...results.values()].sort(byDistance),
+    incomplete,
+  }
 }
 
 export function locate(graph, query) {

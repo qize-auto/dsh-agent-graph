@@ -26,16 +26,24 @@ export function decisionBasis(state, graph, task) {
   ])
 }
 
-function addReason(s, task, object, claim, causes, change, hard = true) {
-  const key = 'req-' + digest([task, object, claim]).slice(0, 32)
+function addReason(s, task, object, claim, causes, change, hard = true, removal) {
+  const keys = [task, object, claim]
+  if (removal) keys.push(removal)
+  const key = 'req-' + digest(keys).slice(0, 32)
   const old = s.obligations[key]
-  const incoming = causes.map((c) => ({
-    ...c,
-    id: 'cause-' + digest([change.id, c]).slice(0, 32),
-    change: change.id,
-  }))
+  const existingIds = new Set(old?.causes.map((c) => c.id))
+  const incoming = causes.map((c) => {
+    // Preserve receipts already stored by an older engine when replaying a partial round.
+    const legacy = 'cause-' + digest([change.id, c]).slice(0, 32)
+    const scoped = 'cause-' + digest([key, change.id, c]).slice(0, 32)
+    return { ...c, hard: c.hard ?? hard, id: existingIds.has(legacy) ? legacy : scoped, change: change.id }
+  })
   const prior = old && old.state !== 'closed' ? old.causes : []
-  const all = [...new Map([...prior, ...incoming].map((x) => [x.id, x])).values()]
+  const merge = (rows) => [...new Map([...rows, ...incoming].map((x) => [x.id, x])).values()]
+  const all = merge(prior)
+  // A hint cannot cancel (or re-impose) the previously verified mandatory work.
+  const retained = !hard && old
+  const remaining = retained ? merge(old.remaining) : all
   const sameRound = old?.causes.some((c) => c.change === change.id)
   s.obligations[key] = {
     id: key,
@@ -43,11 +51,13 @@ function addReason(s, task, object, claim, causes, change, hard = true) {
     task,
     object,
     claim,
-    state: sameRound ? old.state : old ? 'reopened' : 'open',
-    hard: hard || Boolean(old?.hard && old.state !== 'closed'),
+    ...(removal ? { retirement_delta: removal } : {}),
+    state: sameRound && old.state !== 'closed' ? old.state : old ? 'reopened' : 'open',
+    hard: hard || remaining.some((c) => c.hard ?? old?.hard),
     causes: all,
-    remaining: all,
-    proofs: [],
+    remaining,
+    proofs: retained ? old.proofs : [],
+    mandatory_proofs: retained ? (old.mandatory_proofs ?? (old.hard ? old.proofs : [])) : [],
     previous: old?.proofs || [],
   }
   return key
@@ -88,6 +98,7 @@ export function appendDelta(s, before, after, task, actor, reason, db, options =
     reason,
     initial: delta.initial,
     roots: delta.roots,
+    transitions: delta.transitions,
     affected_count: delta.affected.length,
     incomplete: delta.incomplete,
     at: utc(),
@@ -113,10 +124,14 @@ export function appendDelta(s, before, after, task, actor, reason, db, options =
     )
       outside.add(p)
   }
-  change.affected_count = delta.affected.length
-  change.incomplete = delta.incomplete
+  change.incomplete = delta.incomplete || !!options.more
   if (!options.existing) change.outside = [...outside]
   else for (const p of change.outside) outside.add(p)
+  const laterRemovals = new Map()
+  if (options.existing) {
+    for (const entry of s.retirements || [])
+      if (entry.seq > change.seq && !laterRemovals.has(entry.path)) laterRemovals.set(entry.path, entry.delta)
+  }
   const touchedTasks = new Set([own])
   const pendingOwners = new Map()
   for (const ob of Object.values(s.obligations)) {
@@ -151,7 +166,12 @@ export function appendDelta(s, before, after, task, actor, reason, db, options =
     for (const owner of owners) {
       const keys = claims
         .filter((claim) => claim !== 'scope_exception' || owner === own)
-        .map((claim) => addReason(s, owner, x.path, claim, x.causes, change, x.hard))
+        .map((claim) => {
+          const removal =
+            claim === 'confirm_removal' ? change.id : claim === 'inspect' && laterRemovals.get(x.path)
+          const check = removal ? 'confirm_removal' : claim
+          return addReason(s, owner, x.path, check, x.causes, change, x.hard, removal)
+        })
       const req = keys[0]
       opened.push(...keys)
       if (x.hard) touchedTasks.add(owner)
@@ -179,6 +199,8 @@ export function appendDelta(s, before, after, task, actor, reason, db, options =
     if (!['confirm_removal', 'inspect_recovery'].includes(retired.claim)) continue
     const old = s.obligations['req-' + digest([retired.task, retired.object, 'inspect']).slice(0, 32)]
     if (!old || !old.remaining.length) continue
+    // Older slices must never absorb new checks for a later occupant of this path.
+    if (options.existing) continue
     retired.causes = retired.causes.concat(old.remaining)
     retired.remaining = retired.remaining.concat(old.remaining)
     old.state = 'closed'
@@ -186,6 +208,8 @@ export function appendDelta(s, before, after, task, actor, reason, db, options =
     old.superseded_by = retired.id
   }
   change.opened = distinct([...(change.opened || []), ...opened])
+  if (options.existing)
+    change.affected_count = distinct(change.opened.map((k) => s.obligations[k].object)).length
   if (!options.existing) s.changesets.push(change)
   s.impact_seq = s.seq
   invalidateReviews(s)
@@ -199,20 +223,45 @@ export function appendDelta(s, before, after, task, actor, reason, db, options =
   }
   return change
 }
-export function replayPropagation(s, t, l) {
+export function replayPropagation(s, t, l, batchSize = 500) {
+  ensure(
+    Number.isInteger(batchSize) && batchSize > 0 && batchSize <= 500,
+    'INVALID_INPUT',
+    '每批处理 1 至 500 个起点'
+  )
   const jobs = s.changesets.filter((x) => s.unsettled.includes(x.id) && x.task === t.task_id)
+  const progress = []
   let count = 0
+  let remaining = batchSize
   for (const job of jobs.slice(0, 8)) {
+    if (!remaining) break
     ensure(job.previous_graph && job.result_graph, 'MISSING_GRAPH', '缺少该轮前后图，不允许跳过')
-    appendDelta(s, l.json(job.previous_graph), l.json(job.result_graph), t, job.actor, job.reason, null, {
+    const before = l.json(job.previous_graph)
+    const after = l.json(job.result_graph)
+    // Each BFS visits every edge at most once per root, for hard and combined paths separately.
+    // Clamp the number of roots, never the middle of a root. Cursor and obligations commit together.
+    const cost = Math.max(1, 2 * Math.max(before.edges.length, after.edges.length))
+    const size = Math.min(remaining, Math.max(1, Math.floor(4_000_000 / cost)))
+    const start = job.replay_cursor || 0
+    const total = job.roots.length
+    const end = Math.min(start + size, total)
+    const more = end < total
+    appendDelta(s, before, after, t, job.actor, job.reason, null, {
       existing: job,
+      budget: size * cost,
+      slice: { start, end, roots: job.roots },
+      more,
     })
+    ensure(job.incomplete === more, 'INCOMPLETE_ROOT', '重放未完成，请核对该轮影响图')
+    remaining -= end - start
+    job.replay_cursor = end
+    progress.push({ delta: job.id, processed: end, total })
     if (job.incomplete) break
     s.unsettled = s.unsettled.filter((x) => x !== job.id)
     job.replayed_at = s.seq
     count++
   }
-  return { replayed_count: count, incomplete: s.unsettled.length > 0, remaining: s.unsettled }
+  return { replayed_count: count, incomplete: s.unsettled.length > 0, remaining: s.unsettled, progress }
 }
 export function matches(scope, rel) {
   return scope === '*' || scope === rel || rel.startsWith(scope + '/')
@@ -228,8 +277,7 @@ function invalidateProofs(s, seeds, trigger, opened = [], revoke = null) {
     }
   }
   const queue = seeds.slice(),
-    seen = new Set(),
-    activated = new Set(opened)
+    seen = new Set()
   for (let i = 0; i < queue.length; i++) {
     const entry = queue[i]
     if (seen.has(entry.id)) continue
@@ -241,10 +289,12 @@ function invalidateProofs(s, seeds, trigger, opened = [], revoke = null) {
     if (entry.result !== 'pass') continue
     for (const key of entry.requirements) {
       const old = s.obligations[key]
-      if (!old || old.superseded_by || activated.has(key) || !old.proofs.includes(entry.id)) continue
+      if (!old || old.superseded_by || !old.proofs.includes(entry.id)) continue
+      const mandatory = old.mandatory_proofs?.includes(entry.id) ?? old.hard
       const cause = { root: '@evidence', type: entry === revoke ? 'withdrawn' : 'invalidated', via: entry.id }
-      opened.push(addReason(s, old.task, old.object, old.claim, [cause], trigger, old.hard))
-      activated.add(key)
+      opened.push(
+        addReason(s, old.task, old.object, old.claim, [cause], trigger, mandatory, old.retirement_delta)
+      )
       const task = s.tasks[old.task]
       if (task?.status === 'done') task.status = 'blocked'
     }
@@ -310,10 +360,27 @@ export function recordProof(s, t, input, graph, actor) {
       '证据目标不存在 ' + p
     )
     if (action !== 'pass') continue
-    ensure(input.requirement !== 'scope_exception', 'ACCESS_DENIED', '越界差异须单独核定归属，普通验证不能清除')
-    const obligations = objs.filter((o) =>
+    ensure(
+      input.requirement !== 'scope_exception',
+      'ACCESS_DENIED',
+      '越界差异须单独核定归属，普通验证不能清除'
+    )
+    let obligations = objs.filter((o) =>
       input.requirement ? o.claim === input.requirement : o.claim === 'inspect'
     )
+    if (input.requirement === 'confirm_removal' && obligations.length) {
+      const identifier = input.retirement?.id
+      ensure(
+        identifier || obligations.length === 1,
+        'AMBIGUOUS_RETIREMENT',
+        '同一路径有多次删除，请提供 retirement.id'
+      )
+      if (identifier) {
+        const receipt = s.retirements?.find((x) => x.id === identifier && x.path === p)
+        obligations = obligations.filter((o) => receipt && o.retirement_delta === receipt.delta)
+        ensure(obligations.length === 1, 'WRONG_BASELINE', '所选删除原件与待复核事项不符')
+      }
+    }
     ensure(obligations.length, 'UNKNOWN_REQUIREMENT', '指定要满足的有效义务或使用 note 只登记依据', {
       path: p,
       requirements: objs.map((r) => r.claim),
@@ -415,6 +482,16 @@ export function recordProof(s, t, input, graph, actor) {
       { failures: failures.map((x) => x.id) }
     )
     const requested = new Set(input.cause_ids || [])
+    if (requested.size) {
+      const owners = new Set()
+      for (const ob of Object.values(s.obligations)) {
+        for (const cause of ob.remaining) {
+          if (!requested.has(cause.id)) continue
+          ensure(!owners.has(cause.id), 'AMBIGUOUS_CAUSE', '旧原因编号对应多个对象，请按单个对象完整核对')
+          owners.add(cause.id)
+        }
+      }
+    }
     ensure(
       [...requested].every((c) => selected.some((o) => o.remaining.some((x) => x.id === c))),
       'UNKNOWN_CAUSE',
@@ -426,8 +503,11 @@ export function recordProof(s, t, input, graph, actor) {
       evidence.cause_ids.push(...cover.map((c) => c.id))
       evidence.requirements.push(ob.id)
       ob.remaining = ob.remaining.filter((c) => !cover.includes(c))
+      ob.mandatory_proofs ??= ob.hard ? [...ob.proofs] : []
+      if (cover.some((c) => c.hard ?? ob.hard)) ob.mandatory_proofs.push(evidence.id)
       ob.proofs.push(evidence.id)
       if (!ob.remaining.length) ob.state = 'closed'
+      else ob.hard = ob.remaining.some((c) => c.hard ?? ob.hard)
     }
   }
   if (action === 'pass' && ps.length > 1) {
@@ -447,7 +527,11 @@ export function recordProof(s, t, input, graph, actor) {
         cause_ids: obligations.flatMap((x) => x.causes.filter((c) => coverage.has(c.id)).map((c) => c.id)),
         input_hashes: evidence.input_hashes.filter(([key]) => key === p || inputs.includes(key)),
       }
-      for (const ob of obligations) ob.proofs = ob.proofs.map((k) => (k === evidence.id ? member.id : k))
+      for (const ob of obligations) {
+        const resolveBatch = (k) => (k === evidence.id ? member.id : k)
+        ob.proofs = ob.proofs.map(resolveBatch)
+        ob.mandatory_proofs = ob.mandatory_proofs.map(resolveBatch)
+      }
       ids.push(member.id)
       s.evidence[member.id] = member
     }
@@ -472,6 +556,36 @@ export function refreshParents(s) {
     parent.rev++
     installRequirements(s, parent, parent.criteria)
     active.push(parent)
+  }
+}
+// Legacy projections grouped removals by name. Split their reviews only inside a new fork.
+// Original events, evidence and content remain available under their historical identifiers.
+export function restoreRemovalChecks(state) {
+  const byPath = new Map()
+  for (const r of state.retirements || []) {
+    if (!byPath.has(r.path)) byPath.set(r.path, [])
+    byPath.get(r.path).push(r)
+  }
+  for (const old of Object.values(state.obligations)) {
+    if (old.claim !== 'confirm_removal' || old.retirement_delta || old.superseded_by) continue
+    const records = (byPath.get(old.object) || []).filter(
+      (r) => r.task === old.task || old.causes.some((cause) => cause.change === r.delta)
+    )
+    if (!records.length) continue
+    old.superseded_by = records.map((r) =>
+      addReason(
+        state,
+        old.task,
+        old.object,
+        old.claim,
+        [{ root: old.object, via: r.id, type: 'legacy_retirement', hard: true }],
+        { id: r.delta },
+        true,
+        r.delta
+      )
+    )
+    old.state = 'closed'
+    old.remaining = []
   }
 }
 export function preserveOmittedWork(state, omitted) {
@@ -519,7 +633,12 @@ function openDescendants(s, task) {
   }
   return required
 }
-export function evaluate(s, g, task, { dirty = false, strict = false, integrity = true, witness = null } = {}) {
+export function evaluate(
+  s,
+  g,
+  task,
+  { dirty = false, strict = false, integrity = true, witness = null } = {}
+) {
   const inScope = (entry) => !task || entry.task === task.task_id || entry.task === s.project_id
   const obligations = Object.values(s.obligations).filter(inScope)
   const pending = obligations.filter((o) => o.state !== 'closed')
@@ -606,7 +725,8 @@ export function evaluate(s, g, task, { dirty = false, strict = false, integrity 
     task.until > Date.now() &&
     (!task.constraints.length ||
       task.instructions.filter((x) => x.status === 'active').every((x) => task.ack.includes(x.id))) &&
-    (status === 'pass' || (status === 'warn' && (hints.length > 0 || waivers.length > 0) && !openIssues.length))
+    (status === 'pass' ||
+      (status === 'warn' && (hints.length > 0 || waivers.length > 0) && !openIssues.length))
   return {
     status,
     assertions,
@@ -647,6 +767,11 @@ export function verificationJob(s, t, a, g, env) {
   s.jobs ??= {}
   let job = s.jobs[a.job_id]
   if (a.action === 'start') {
+    ensure(
+      !['confirm_removal', 'scope_exception', 'inspect_recovery'].includes(a.requirement),
+      'INVALID_INPUT',
+      '退役、归属与恢复须走对应的专项复核'
+    )
     const paths = distinct(a.paths || [])
     ensure(
       paths.length && paths.length <= 100 && paths.every((p) => Object.hasOwn(g.nodes, p)),
@@ -669,6 +794,12 @@ export function verificationJob(s, t, a, g, env) {
     ensure(job && job.task === t.task_id && job.status === 'pending', 'UNKNOWN_JOB', '未找到该任务的在途验证')
   }
   if (a.action === 'finish') {
+    ensure(
+      a.result !== 'pass' ||
+        !['confirm_removal', 'scope_exception', 'inspect_recovery'].includes(job.requirement),
+      'INVALID_INPUT',
+      '专项复核不能用普通测试替代'
+    )
     const attempt = job.attempts.at(-1)
     ensure(
       attempt.ticket === a.ticket &&

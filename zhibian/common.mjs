@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
-export const VERSION = '1.2.0-rc.4'
+export const VERSION = '1.2.0-rc.5'
 export const id = (prefix) => prefix + '-' + randomUUID()
 export function canonical(value) {
   if (Array.isArray(value)) return '[' + value.map((x) => canonical(x ?? null)).join(',') + ']'

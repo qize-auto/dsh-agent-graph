@@ -41,7 +41,8 @@ function initial() {
 }
 const hashObject = (bytes) => digest(Buffer.from(bytes))
 const checksum = (row) => digest(row.body)
-export const DATABASE_VERSION = 2
+export const DATABASE_VERSION = 3
+export const READABLE_VERSIONS = [1, 2, DATABASE_VERSION]
 export function writableVersion(version) {
   const [major, minor, patch] = version.split('.').map(Number)
   return major > 3 || (major === 3 && (minor > 51 || (minor === 51 && patch >= 3)))
@@ -76,7 +77,7 @@ export class Ledger {
         'PRAGMA busy_timeout=8000; PRAGMA cache_size=-65536; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF'
       )
       this.schema = exists ? db.prepare('PRAGMA user_version').get().user_version : DATABASE_VERSION
-      ensure([1, DATABASE_VERSION].includes(this.schema), 'UNSUPPORTED_SCHEMA', '未知数据库版本，保留原件')
+      ensure(READABLE_VERSIONS.includes(this.schema), 'UNSUPPORTED_SCHEMA', '未知数据库版本，保留原件')
       this.compatibility = this.schema !== DATABASE_VERSION
       if (this.compatibility) db.exec('PRAGMA query_only=ON')
       if (!readonly && !this.compatibility) {

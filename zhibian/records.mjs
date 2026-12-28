@@ -348,7 +348,13 @@ export function confirmRetirement(s, t, a, answer, env, g, l) {
   if (a.action !== 'pass' || a.requirement !== 'confirm_removal') return
   ensure(a.paths.length === 1, 'MISSING_RETIREMENT', '删除须逐对象确认版本、消费者和数据处置')
   const path = a.paths[0]
-  const r = s.retirements?.findLast((x) => x.path === path && x.task === t.task_id)
+  const evidence = s.evidence[answer.evidence_id]
+  const requirement = s.obligations[evidence.requirements[0]]
+  const r = s.retirements?.findLast(
+    (x) =>
+      x.path === path &&
+      (requirement.retirement_delta ? x.delta === requirement.retirement_delta : x.task === t.task_id)
+  )
   ensure(
     r?.last_good && a.retirement.last_good === r.last_good,
     'WRONG_BASELINE',
@@ -359,13 +365,18 @@ export function confirmRetirement(s, t, a, answer, env, g, l) {
   r.confirmation = answer.evidence_id
   r.retirement = a.retirement
   r.status = Object.values(s.obligations).some(
-    (o) => o.task === r.task && o.object === path && o.claim === 'confirm_removal' && o.remaining.length
+    (o) =>
+      o.object === path &&
+      o.claim === 'confirm_removal' &&
+      o.remaining.length &&
+      (o.retirement_delta === r.delta || (!o.retirement_delta && o.task === r.task))
   )
     ? 'partial'
     : 'reviewed'
   r.history.push({
     seq: s.seq,
     by: env.actor,
+    task: t.task_id,
     status: r.status,
     evidence_id: answer.evidence_id,
     details: a.retirement,
@@ -390,7 +401,12 @@ export function refreshRetirements(s) {
   for (const r of s.retirements || []) {
     if (!r.confirmation || r.status === 'reopened') continue
     const proof = s.evidence[r.confirmation]
-    if (!proof || proof.revoked || proof.invalidated) {
+    const reopened =
+      r.status === 'reviewed' &&
+      Object.values(s.obligations).some(
+        (o) => o.retirement_delta === r.delta && o.object === r.path && o.remaining.length
+      )
+    if (!proof || proof.revoked || proof.invalidated || reopened) {
       r.status = 'reopened'
       r.history.push({ seq: s.seq, status: r.status, evidence_id: r.confirmation })
     }

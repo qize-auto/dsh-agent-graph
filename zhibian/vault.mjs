@@ -2,8 +2,18 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { backup, DatabaseSync } from 'node:sqlite'
-import { canonicalPath, canonical, ensure, id, inside, utc, required, digest, atomicWrite } from './common.mjs'
-import { Ledger, DATABASE_VERSION } from './store.mjs'
+import {
+  canonicalPath,
+  canonical,
+  ensure,
+  id,
+  inside,
+  utc,
+  required,
+  digest,
+  atomicWrite,
+} from './common.mjs'
+import { Ledger, DATABASE_VERSION, READABLE_VERSIONS } from './store.mjs'
 import { authenticate, checkAuthority, bindWrite } from './authority.mjs'
 import { restoreCopy, checkpoint } from './archive.mjs'
 import { stableScan } from './snapshot.mjs'
@@ -15,11 +25,12 @@ import {
   installRequirements,
   staleEvidence,
   preserveOmittedWork,
+  restoreRemovalChecks,
 } from './tracking.mjs'
 import { refreshRisks } from './risk.mjs'
 import { createService } from './service.mjs'
 import { assertionsFor } from './assertions.mjs'
-import { eventSession } from './records.mjs'
+import { eventSession, refreshRetirements } from './records.mjs'
 import { rebuildProjection } from './projection.mjs'
 
 export function fileDigest(p) {
@@ -55,7 +66,8 @@ export function operator(s, settings, state) {
   const env = { ...settings, state, root: s.root, actor: settings.identity || 'local' }
   authenticate(env)
   ensure(
-    env.binding === (s.authority || 'shared-local') && (!env.authenticated || env.roles.includes('archivist')),
+    env.binding === (s.authority || 'shared-local') &&
+      (!env.authenticated || env.roles.includes('archivist')),
     'ACCESS_DENIED',
     '请使用该项目的恢复管理凭据'
   )
@@ -124,7 +136,11 @@ function verifyBundle(dir, expected) {
   const record = path.join(dir, 'manifest.json')
   for (const f of [file, record]) {
     const stat = fs.lstatSync(f)
-    ensure(stat.isFile() && !stat.isSymbolicLink() && stat.nlink === 1, 'STATE_CONFLICT', '归档文件不能为链接')
+    ensure(
+      stat.isFile() && !stat.isSymbolicLink() && stat.nlink === 1,
+      'STATE_CONFLICT',
+      '归档文件不能为链接'
+    )
   }
   ensure(
     fs.readdirSync(dir).every((p) => ['manifest.json', 'zhibian.sqlite'].includes(p)),
@@ -217,8 +233,8 @@ function fork(s, dir, settings, data) {
   try {
     migration.exec('PRAGMA trusted_schema=OFF')
     const version = migration.prepare('PRAGMA user_version').get().user_version
-    ensure([1, DATABASE_VERSION].includes(version), 'UNSUPPORTED_SCHEMA', '未知归档版本')
-    if (version === 1) migration.exec('PRAGMA user_version=' + DATABASE_VERSION)
+    ensure(READABLE_VERSIONS.includes(version), 'UNSUPPORTED_SCHEMA', '未知归档版本')
+    if (version !== DATABASE_VERSION) migration.exec('PRAGMA user_version=' + DATABASE_VERSION)
   } finally {
     migration.close()
   }
@@ -279,6 +295,8 @@ function fork(s, dir, settings, data) {
           if (!e.revoked && !e.invalidated && e.result === 'pass')
             staleEvidence(q, q.tasks[e.task], e, '离线恢复重验')
         }
+        restoreRemovalChecks(q)
+        refreshRetirements(q)
         invalidateReviews(q)
         refreshRisks(q)
         const previous = out.json(q.graph_ref)

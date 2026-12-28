@@ -25,6 +25,7 @@ const history = {
 }
 const retirement = z
   .strictObject({
+    id: key.optional(),
     last_good: string,
     reason: string,
     consumer_check: string,
@@ -121,6 +122,7 @@ tool(
       'handoffs',
       'features',
       'retirements',
+      'transitions',
       'lineage',
       'effects',
       'notices',
@@ -151,6 +153,7 @@ tool('plan', 'draft 推演影响。save 绑定任务与原因，记录预期范�
 })
 tool('changes', '比较现场与已登记、首次或任务基线。record 持久化本轮差异，追加义务并重新打开过期复核。', {
   action: action('diff', 'record', 'replay'),
+  batch_size: count.min(1).max(500).optional(),
   full: z.boolean().optional(),
   compare: action('initial', 'task', 'latest'),
   ...feature,

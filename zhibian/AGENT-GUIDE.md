@@ -63,6 +63,12 @@
 6. 删除前保存原件。用 `read/retirements` 核对每个删除对象，提交 `confirm_removal` 时逐个提供 `retirement` 的 `last_good`、`reason`、`consumer_check`、`data`，建议补充 `replacement`、`restore_conditions`。必须使用清单中的真实原件摘要。
 7. 最后再次 `gate`。`block` 或 `unknown` 需要继续处理。只有推断提示时，允许保留提示结束本地范围。`task/complete` 会再次核对当前依据、验收条件和有效指令。正式合入、构建和部署需各自的外部验证。
 
+**长链、删除和同名复用**
+
+- `changes/replay` 可传 `batch_size` 限制本次重放的起点数。根据返回的 `progress`、`remaining` 和 `incomplete` 继续，重试同一次调用沿用操作号，新一批用新操作号。未完成时保留阻断。不同工作单各自重放所属轮次。
+- `changes` 返回的 `transitions` 给出相同正文在不同位置出现的线索和新旧消费者。用 `read` 的 `transitions` 章节按路径回查。同名复用、拷贝和相同模板需要结合业务意图判断，旧依据不会转移到新对象。
+- 同一路径有多次未核删除时，先查 `read/retirements`，将原记录的 `id` 与 `last_good` 一并填入 `retirement`。每个受影响工作单独立复核。通过普通测试无法代替删除、归属或恢复核对。
+
 ### 5. 换人接手
 
 原持有人执行 `handoff/offer`，提供接收主体 `to` 及 `next`。服务先形成检查点并冻结旧写权。接收人重新 `resume`，按需调用 `handoff/check` 比对已取得的 `packet`。用 `accept` 提交原 `handoff_id`、本次修订、复核依据和所有实际已读编号。新持有代次高于旧代次。

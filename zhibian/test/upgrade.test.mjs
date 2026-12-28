@@ -16,7 +16,7 @@ test('older database can be read and forked, never implicitly upgraded or mutate
   const file = path.join(state, 'zhibian.sqlite')
   const db = new DatabaseSync(file)
   try {
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 2)
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3)
     db.exec('PRAGMA user_version=1; PRAGMA journal_mode=DELETE')
   } finally {
     db.close()
@@ -39,7 +39,7 @@ test('older database can be read and forked, never implicitly upgraded or mutate
   assert.ok(newWork.committed)
   const c = client('new', { root, state: next })
   const q = await c.api.call('open')
-  assert.equal(q.capabilities.schema, 2)
+  assert.equal(q.capabilities.schema, 3)
   assert.equal(q.capabilities.state_write, true)
   assert.equal(q.tasks[0].owner, null)
   assert.equal(digest(fs.readFileSync(file)), before)

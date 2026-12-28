@@ -21,7 +21,13 @@ import { submitRisk, riskView, refreshRisks } from './risk.mjs'
 import { makeRecord, updateFeature, trace, amend, eventSession } from './records.mjs'
 import { registerRetirements, confirmRetirement, refreshRetirements, featureLookup } from './records.mjs'
 import { validateAssertions, assertionsFor } from './assertions.mjs'
-import { prepareOrStage, applyIsolated, combination, queueCombination, reviewCombined } from './candidates.mjs'
+import {
+  prepareOrStage,
+  applyIsolated,
+  combination,
+  queueCombination,
+  reviewCombined,
+} from './candidates.mjs'
 import { configureWitness, requestWitness, inspectWitness } from './witness.mjs'
 import { attestors, attest, assurance } from './attestations.mjs'
 import { importLegacy, previewLegacy, queryLegacy } from './legacy.mjs'
@@ -99,7 +105,11 @@ function initConfig(settings) {
   ensure(!inside(root, state) && !inside(state, root), 'OUT_OF_SCOPE', '外置存储与工程必须隔离')
   if (restore)
     for (const other of [state, root]) {
-      ensure(!inside(other, restore) && !inside(restore, other), 'OUT_OF_SCOPE', '恢复目录必须与工程和状态分离')
+      ensure(
+        !inside(other, restore) && !inside(restore, other),
+        'OUT_OF_SCOPE',
+        '恢复目录必须与工程和状态分离'
+      )
     }
   const sandbox = settings.sandbox ? canonicalPath(settings.sandbox) : null
   if (sandbox) {
@@ -683,6 +693,12 @@ export function createService(settings) {
         handoffs: () => Object.values(s.handoffs || {}),
         features: () => Object.values(s.features || {}),
         retirements: () => s.retirements || [],
+        transitions: () =>
+          (s.changesets || [])
+            .filter((c) => !t || c.task === t.task_id)
+            .flatMap((c) =>
+              (c.transitions || []).map((x) => ({ ...x, delta: c.id, task: c.task, seq: c.seq }))
+            ),
         lineage: () =>
           (s.lineage || []).map(({ checkpoints, ...item }) => ({
             ...item,
@@ -698,7 +714,12 @@ export function createService(settings) {
       let list = lists[section]()
       if (a.path)
         list = list.filter(
-          (x) => x.path === a.path || x.from === a.path || x.to === a.path || x.object === a.path
+          (x) =>
+            x.path === a.path ||
+            x.from === a.path ||
+            x.to === a.path ||
+            x.object === a.path ||
+            (section === 'transitions' && (x.origins.includes(a.path) || x.destinations.includes(a.path)))
         )
       return { view: version, section, ...page(list, a.offset, a.limit) }
     }
@@ -834,6 +855,12 @@ export function createService(settings) {
     )
       gate.completion_allowed = false
     gate.global_status = t ? evaluate(s, g, null, opts).status : gate.status
+    if (env.compatibility) {
+      gate.reasons.push('UPGRADE_REQUIRED')
+      if (gate.status !== 'block') gate.status = 'unknown'
+      if (gate.global_status !== 'block') gate.global_status = 'unknown'
+      gate.completion_allowed = false
+    }
     gate.basis_id = basis
     if (tool === 'gate' || tool === 'omissions') {
       const planned = distinct(
@@ -955,7 +982,7 @@ export function createService(settings) {
       }
       if (a.action === 'replay') {
         required(a.reason, 'reason')
-        return { ...version(t), ...replayPropagation(s, t, l) }
+        return { ...version(t), ...replayPropagation(s, t, l, a.batch_size) }
       }
       ensure(a.action === 'record', 'INVALID_INPUT', '只支持 changes/record 或 replay')
       const beforeGraph = l.json(s.graph_ref)
@@ -1019,6 +1046,7 @@ export function createService(settings) {
         after_checkpoint: after?.checkpoint_id || null,
         affected_count: c?.affected_count || 0,
         changes: c?.initial || [],
+        transitions: c?.transitions || [],
         basis_id: decisionBasis(s, g, t),
       }
     }
@@ -1041,7 +1069,11 @@ export function createService(settings) {
       return { ...version(t), plan_id: plan.id, predictions: plan.predictions, incomplete: q.incomplete }
     }
     if (tool === 'evidence' || a.action === 'complete') {
-      ensure(basis === a.basis && s.current === g.snapshot_id, 'STALE_REVISION', '先核对实际变化并使用本次修订')
+      ensure(
+        basis === a.basis && s.current === g.snapshot_id,
+        'STALE_REVISION',
+        '先核对实际变化并使用本次修订'
+      )
     }
     if (tool === 'evidence') {
       if (['pass', 'finish'].includes(a.action) && a.result !== 'fail')
