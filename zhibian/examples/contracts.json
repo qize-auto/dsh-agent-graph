@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 2,
+  "excludeRootDirs": [
+    "private-data"
+  ],
+  "edges": [
+    {
+      "from": "client/versions.json",
+      "to": "server/response.json",
+      "reason": "客户端必须理解服务端发出的协议版本",
+      "fields": [
+        "version"
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "name": "订单接口协议",
+      "operator": "accepted",
+      "producer": {
+        "path": "server/response.json",
+        "pointer": "/emits"
+      },
+      "consumer": {
+        "path": "client/versions.json",
+        "pointer": "/accepts"
+      }
+    }
+  ],
+  "terminology": {
+    "订单查询": [
+      "fetchOrders",
+      "OrderQuery"
+    ],
+    "结算": [
+      "checkout",
+      "settlement"
+    ]
+  }
+}

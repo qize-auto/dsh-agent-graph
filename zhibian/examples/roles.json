@@ -1,0 +1,31 @@
+{
+  "manager": [
+    "coordinator",
+    "archivist"
+  ],
+  "editor": [
+    "worker"
+  ],
+  "peer": [
+    "worker"
+  ],
+  "contractReviewer": {
+    "person": "review-one",
+    "roles": [
+      "reviewer"
+    ]
+  },
+  "recoveryReviewer": {
+    "person": "review-two",
+    "roles": [
+      "reviewer"
+    ]
+  },
+  "riskReviewer": [
+    "risk_reader",
+    "worker"
+  ],
+  "observer": [
+    "reader"
+  ]
+}

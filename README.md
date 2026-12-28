@@ -1,5 +1,7 @@
 # 知变 · dsh-agent-graph
 
+**[通用 MCP 与跨 Agent 交接](zhibian/README.md)** 已作为独立入口提供。可从仓库根目录运行 `npm ci --prefix zhibian --ignore-scripts`，再执行 `npm run zhibian -- demo`。使用 [Agent 调用指南](zhibian/AGENT-GUIDE.md) 了解 24 个工具，使用 [运行与恢复说明](zhibian/OPERATIONS.md) 配置凭据、协作和备份。独立入口需满足自身的 Node.js 与 SQLite 运行条件。
+
 前提变了，哪些文件需要回头检查？知变沿依赖关系列出影响范围，分别保留待复核项、提示和当前版本的检查依据。
 [中文使用指南](docs/OFFLINE_REVIEW.md) 介绍如何在项目外保存状态。原包名、工具名和插件接口保持兼容。
 

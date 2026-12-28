@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "projects": {
+    "orders": {
+      "root": "D:\\Work\\Orders",
+      "state": "D:\\Review\\states\\orders",
+      "mode": "local"
+    },
+    "ledger": {
+      "root": "D:\\Work\\Accounts",
+      "state": "D:\\Review\\states\\ledger",
+      "mode": "inspect"
+    }
+  }
+}

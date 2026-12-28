@@ -1,0 +1,371 @@
+import { id, distinct, ensure, required, projectPath, utc } from './common.mjs'
+import { hasRole } from './authority.mjs'
+import { installRequirements, invalidateReviews, matches } from './tracking.mjs'
+
+export const normalScopes = (paths = []) => distinct(paths.map((p) => (p === '*' ? '*' : projectPath(p))))
+export const active = (t) => t?.owner && t.until > Date.now() && !t.offer
+export function version(t) {
+  return {
+    task_id: t.task_id,
+    task_rev: t.rev,
+    lease_epoch: t.epoch,
+    status: t.status,
+    owner: t.owner,
+    expires_at: t.until ? new Date(t.until).toISOString() : null,
+  }
+}
+const instruction = (t, kind, text, supersedes = []) => {
+  const key = id('instruction')
+  const rec = {
+    id: key,
+    kind,
+    text: required(text, 'text'),
+    source_ids: [key],
+    rev: t.rev,
+    status: 'active',
+    supersedes,
+  }
+  t.instructions.push(rec)
+  return rec
+}
+
+export function ensureWriter(t, input, env) {
+  ensure(t, 'UNKNOWN_TASK', '请明确指定任务')
+  ensure(!t.team_id || !t.revoked, 'ACCESS_DENIED', '任务授权已撤回')
+  ensure(
+    t.owner === env.actor &&
+      active(t) &&
+      t.epoch === input.lease_epoch &&
+      (t.writerBinding ?? null) === (env.writerBinding ?? null),
+    'NOT_OWNER',
+    '持有者、期限或代次无效，请核实接管状态'
+  )
+  ensure(input.task_rev === t.rev, 'STALE_REVISION', '任务要求或进度已经更新')
+}
+function allocate(s, t, owner, env) {
+  ensure(!t.boundClient || env.boundClient, 'ACCESS_DENIED', '该工作单需要独立客户端密钥')
+  t.writerBinding = env.writerBinding
+  t.boundClient = env.boundClient
+  t.epoch = ++s.nextEpoch
+  t.owner = owner
+  t.until = Date.now() + env.ttl * 1000
+  t.offer = null
+}
+export function createTask(s, input, env, g) {
+  const title = required(input.goal, 'goal')
+  const task = {
+    task_id: id('task'),
+    goal: title,
+    rev: 1,
+    baseline: g.snapshot_id,
+    baseline_ref: s.graph_ref,
+    status: 'active',
+    owner: null,
+    scope: normalScopes(input.paths),
+    protected: normalScopes(input.protected),
+    criteria: distinct(input.criteria || []),
+    constraints: distinct(input.constraints || []),
+    epoch: 0,
+    until: 0,
+    instructions: [],
+    decisions: [],
+    failures: [],
+    notes: [],
+    done: [],
+    watch: [],
+    ack: [],
+    notices: [],
+    contributors: [],
+    reviewers: [],
+    resources: normalScopes(input.resources),
+    next: input.next || '核对约束、影响范围和原有改动',
+    at: utc(),
+    blockedBy: [],
+  }
+  ensure(
+    !task.scope.some((p) => task.protected.some((k) => overlaps(p, k))),
+    'PROTECTED_WRITE',
+    '目标与保护范围重叠'
+  )
+  s.tasks[task.task_id] = task
+  instruction(task, 'goal', title)
+  for (const text of task.constraints) instruction(task, 'constraint', text)
+  if (input.parent_task_id) {
+    ensure(s.tasks[input.parent_task_id], 'UNKNOWN_TASK', '父任务不存在')
+    const parent = s.tasks[input.parent_task_id]
+    ensure(!['done', 'cancelled'].includes(parent.status), 'NOT_READY', '请先重新打开父任务')
+    ensure(parent.owner === env.actor || env.admin, 'ACCESS_DENIED', '只有父任务负责人或协调者可拆分任务')
+    task.parent = input.parent_task_id
+  }
+  if (input.team_id) {
+    ensure(s.teams[input.team_id]?.members.includes(env.actor), 'ACCESS_DENIED', '未加入此团队')
+    task.team_id = input.team_id
+  }
+  if (task.scope.length || task.resources.length) checkScope(s, task, task.scope)
+  allocate(s, task, env.actor, env)
+  installRequirements(s, task, task.criteria)
+  return { ...version(task), goal: title }
+}
+export function updateTask(s, t, a, env, gate, graph) {
+  const act = a.action
+  if (act === 'complete') {
+    ensure(gate.completion_allowed && a.basis === gate.basis_id, 'BLOCK', '当前范围尚未通过复核', gate.reasons)
+    ensure(t.criteria.length, 'MISSING_CRITERIA', '请先声明验收条件')
+    ensure(
+      t.constraints.length === 0 ||
+        t.instructions.filter((x) => x.status === 'active').every((x) => t.ack.includes(x.id)),
+      'CONTEXT_UNREAD',
+      '需要确认最新有效的任务约束'
+    )
+    ensure(!t.offer, 'NOT_READY', '正在移交')
+    t.status = 'done'
+    t.disposition = gate.hints.length || gate.waivers.length ? 'advisories_retained' : 'verified_in_scope'
+    t.retained_reviews = gate.waivers.map((x) => x.id)
+    t.completed_basis = gate.basis_id
+    t.until = 0
+    t.next = '本地复核已结束。任何新差异均需重新核对。'
+  } else if (act === 'ack') {
+    const expected = t.instructions.filter((x) => x.status === 'active').map((x) => x.id)
+    ensure(
+      expected.every((x) => a.ack?.includes(x)),
+      'CONTEXT_UNREAD',
+      '未确认全部有效指令'
+    )
+    t.ack = distinct(a.ack)
+  } else if (['decision', 'failure', 'note', 'step'].includes(act)) {
+    const key = { decision: 'decisions', failure: 'failures', note: 'notes', step: 'done' }[act]
+    t[key].push(required(a.text, 'text'))
+  } else if (act === 'correct' || act === 'constraint') {
+    const text = required(a.text, 'text')
+    const replaces = distinct(a.supersedes || [])
+    for (const key of replaces) {
+      const prior = t.instructions.find((x) => x.id === key && x.status === 'active')
+      ensure(prior, 'UNKNOWN_INSTRUCTION', '原始要求不存在或已被取代')
+      prior.status = 'superseded'
+      t.constraints = t.constraints.filter((x) => x !== prior.text)
+      t.criteria = t.criteria.filter((x) => x !== prior.text)
+      for (const item of Object.values(s.obligations)) {
+        if (item.task !== t.task_id || item.object !== '@task' || item.claim !== prior.text) continue
+        item.state = 'closed'
+        item.remaining = []
+        item.superseded_by = a.op_id
+      }
+      if (prior.kind === 'goal' || t.goal === prior.text) t.goal = text
+    }
+    instruction(t, act === 'correct' ? 'correction' : 'constraint', text, replaces)
+    t.constraints = distinct([...t.constraints, text])
+    t.ack = []
+    installRequirements(s, t, distinct([...t.criteria, text]))
+    t.criteria = distinct([...t.criteria, text])
+    invalidateReviews(s)
+  } else if (act === 'criterion') {
+    const text = required(a.text, 'text')
+    t.criteria = distinct([...t.criteria, text])
+    installRequirements(s, t, [text])
+  } else if (act === 'knowledge') {
+    ensure(
+      ['purpose', 'boundary', 'architecture', 'rules', 'contracts', 'data', 'flow'].includes(a.topic),
+      'INVALID_INPUT',
+      '不支持的主题'
+    )
+    const citations = distinct(a.paths || []).map((p) => {
+      const path = projectPath(p)
+      ensure(
+        Object.hasOwn(graph.nodes, path) && graph.nodes[path].scope === 'text',
+        'UNKNOWN_PATH',
+        '知识来源必须是获准的现有文本'
+      )
+      return { path, hash: graph.nodes[path].hash }
+    })
+    s.knowledge ??= {}
+    s.facts ??= Object.entries(s.knowledge).map(([topic, x]) => ({ ...x, topic }))
+    s.knowledge[a.topic] = {
+      actor: env.actor,
+      task: t.task_id,
+      topic: a.topic,
+      citations,
+      snapshot: graph.snapshot_id,
+      supersedes: s.knowledge[a.topic]?.id || null,
+      text: required(a.text, 'text'),
+      id: id('fact'),
+      source: required(a.reason, 'reason'),
+      seq: s.seq,
+    }
+    s.facts.push(s.knowledge[a.topic])
+    s.knowledge_rev = (s.knowledge_rev || 0) + 1
+    invalidateReviews(s)
+  } else if (['pause', 'cancel', 'block', 'resume'].includes(act)) {
+    t.status = { pause: 'paused', cancel: 'cancelled', block: 'blocked', resume: 'active' }[act]
+    t.notes.push(required(a.reason, 'reason'))
+    if (act === 'cancel') t.until = 0
+  } else ensure(false, 'INVALID_INPUT', '不支持的任务操作')
+  if (a.next) t.next = required(a.next, 'next')
+  return { ...version(t), disposition: t.disposition || null }
+}
+
+function overlaps(a, b) {
+  const normalize = (x) =>
+    process.platform === 'win32' ? x.normalize('NFC').toLowerCase() : x.normalize('NFC')
+  return matches(normalize(a), normalize(b)) || matches(normalize(b), normalize(a))
+}
+export function checkScope(s, t, paths) {
+  for (const k of paths) ensure(!t.protected.some((p) => overlaps(p, k)), 'PROTECTED_WRITE', '命中受保护的资源')
+  for (const other of Object.values(s.tasks)) {
+    if (other.task_id === t.task_id || (!active(other) && !other.offer && !other.reserved)) continue
+    for (const [wanted, held] of [
+      [paths, other.scope],
+      [t.resources || [], other.resources || []],
+    ]) {
+      const hit = wanted.find((p) => held.some((k) => overlaps(p, k)))
+      ensure(!hit, 'WRITE_CONFLICT', '其他任务已持有重叠资源', { task: other.task_id, resource: hit })
+    }
+  }
+}
+export function claim(s, t, a, env, view) {
+  ensure(t.rev === a.task_rev, 'STALE_REVISION', '任务修订已变化')
+  if (a.action === 'reopen') {
+    ensure(['cancelled', 'done'].includes(t.status), 'NOT_READY', '仅已结束工作单可重开')
+    ensure(t.owner === env.actor || env.admin, 'ACCESS_DENIED', '仅原持有人或协调者可重开')
+    ensure(!t.team_id || s.teams[t.team_id].members.includes(env.actor), 'ACCESS_DENIED', '团队资格已失效')
+    checkScope(s, t, t.scope)
+    t.notes.push(required(a.reason, 'reason'))
+    allocate(s, t, env.actor, env)
+    t.ack = []
+    t.status = 'active'
+    t.disposition = null
+    t.next = a.next || '重新核对工作单和验收条件'
+    installRequirements(s, t, t.criteria)
+    invalidateReviews(s)
+  } else if (a.action === 'takeover') {
+    const h = s.handoffs[t.offer]
+    ensure(h && t.until <= Date.now(), 'WRITE_CONFLICT', '交接单仍在有效期或没有失联交接单')
+    ensure(
+      h.to === env.actor && (!t.team_id || s.teams[t.team_id].members.includes(env.actor)),
+      'ACCESS_DENIED',
+      '只允许交接单指定且仍有资格的接收人处理'
+    )
+    ensure(
+      a.lease_epoch === t.epoch && a.basis === view.impact_state.basis_id,
+      'STALE_REVISION',
+      '请重新领取当前视图'
+    )
+    ensure(
+      view.readiness.must_read.every((k) => a.ack?.includes(k)),
+      'CONTEXT_UNREAD',
+      '请先核对失联前后的约束、风险与变化'
+    )
+    checkScope(s, t, t.scope)
+    h.status = 'expired'
+    h.closed_at = utc()
+    h.reason = required(a.reason, 'reason')
+    allocate(s, t, env.actor, env)
+    t.assigned = env.actor
+    t.ack = distinct(a.ack)
+    t.status = 'active'
+    t.notes.push('接管已过期的交接单。先核实未登记差异与在途结果。')
+  } else if (a.action === 'acquire') {
+    ensure(!t.offer && !active(t), 'WRITE_CONFLICT', '任务正在执行或等待交接')
+    ensure(t.status !== 'cancelled' && t.status !== 'done', 'NOT_READY', '任务已结束')
+    ensure(!t.assigned || t.assigned === env.actor || env.admin, 'ACCESS_DENIED', '非指定接手人')
+    ensure(!t.team_id || s.teams[t.team_id].members.includes(env.actor), 'ACCESS_DENIED', '请由团队成员接管')
+    checkScope(s, t, t.scope)
+    allocate(s, t, env.actor, env)
+    t.reserved = false
+    t.revoked = false
+    t.ack = []
+    t.status = 'active'
+  } else {
+    ensureWriter(t, a, env)
+    if (a.action === 'release') {
+      t.until = 0
+      t.epoch = ++s.nextEpoch
+      t.status = 'paused'
+    } else if (a.action === 'renew') t.until = Date.now() + env.ttl * 1000
+    else if (a.action === 'extend') {
+      const scope = distinct([...t.scope, ...normalScopes(a.paths)])
+      checkScope(s, t, scope)
+      t.scope = scope
+      allocate(s, t, env.actor, env)
+    } else ensure(false, 'INVALID_INPUT', '无效的领取动作')
+  }
+  if (a.action !== 'renew') t.rev++
+  return { ...version(t), scope: t.scope }
+}
+
+export function transfer(s, t, input, env, g, view, save) {
+  ensure(t.rev === input.task_rev, 'STALE_REVISION', '任务已变化')
+  if (input.action === 'offer') {
+    ensureWriter(t, input, env)
+    const to = required(input.to, 'to')
+    ensure(to !== env.actor, 'INVALID_INPUT', '请指定其他接收者')
+    ensure(
+      hasRole(env, to, 'worker') && (!t.team_id || s.teams[t.team_id].members.includes(to)),
+      'ACCESS_DENIED',
+      '接收者不属于团队'
+    )
+    t.next = required(input.next, 'next')
+    const cp = save()
+    const h = {
+      handoff_id: id('handoff'),
+      task_id: t.task_id,
+      from: env.actor,
+      to,
+      snapshot: g.snapshot_id,
+      knowledge: s.knowledge_rev || 0,
+      checkpoint_id: cp.checkpoint_id,
+      status: 'offered',
+      at: utc(),
+    }
+    t.offer = h.handoff_id
+    t.rev++
+    s.handoffs[h.handoff_id] = h
+    return { ...h, ...version(t), handoff_status: h.status }
+  }
+  const h = s.handoffs[input.handoff_id]
+  ensure(h && h.task_id === t.task_id && h.handoff_id === t.offer, 'NOT_READY', '原交接单不可用')
+  if (input.action === 'withdraw') {
+    ensure(h.from === env.actor || env.admin, 'ACCESS_DENIED', '无权撤回此交接')
+    ensure(h.status !== 'claimed', 'NOT_OWNER', '已由其他主体接手')
+    h.status = 'withdrawn'
+    checkScope(s, t, t.scope)
+    if (h.from === env.actor) {
+      ensure((t.writerBinding ?? null) === (env.writerBinding ?? null), 'NOT_OWNER', '交接单属于其他客户端')
+      allocate(s, t, h.from, env)
+    } else {
+      t.owner = null
+      t.offer = null
+      t.until = 0
+      t.epoch = ++s.nextEpoch
+      t.status = 'paused'
+    }
+  } else {
+    ensure(
+      input.action === 'accept' &&
+        h.to === env.actor &&
+        (!t.team_id || s.teams[t.team_id].members.includes(env.actor)),
+      'ACCESS_DENIED',
+      '非该交接单的接收者'
+    )
+    ensure(
+      h.status === 'offered' &&
+        h.snapshot === g.snapshot_id &&
+        h.knowledge === (s.knowledge_rev || 0) &&
+        input.basis === view.impact_state.basis_id,
+      'STALE_REVISION',
+      '交接后有新变化，请原持有者核对差异并重新发起'
+    )
+    ensure(
+      view.readiness.must_read.every((x) => input.ack?.includes(x)),
+      'CONTEXT_UNREAD',
+      '请先核对有效指令和风险'
+    )
+    checkScope(s, t, t.scope)
+    h.status = 'claimed'
+    allocate(s, t, env.actor, env)
+    t.ack = distinct(input.ack || [])
+    t.assigned = env.actor
+  }
+  h.closed_at = utc()
+  t.rev++
+  return { ...version(t), handoff_status: h.status }
+}
