@@ -66,4 +66,4 @@ npm.cmd run test:zhibian
 - [外部证明和范围判定](ATTESTATIONS.md)
 - [项目清单](examples/projects.json)、[角色样例](examples/roles.json)、[契约规则](examples/contracts.json)
 
-1.3 增加项目知识层。使用 `knowledge/compile` 从 13 个接手章节生成带来源的知识页，使用 `source/register` 登记额外来源，使用 `knowledge/propose` 和 `knowledge/commit` 保存带来源的项目知识，使用 `knowledge/review_request`、`knowledge/review` 和 `knowledge/combine` 完成独立互检和候选组合，使用 `knowledge_lint/run` 检查过期、冲突、断源和孤立页面。`resume` 会携带知识索引、过期声明、冲突和来源缺口。离线恢复会保留知识 lineage，并要求恢复后的知识重新核对。知识写入仍受任务版本、权限、事件账本和当前快照约束。
+1.3 增加项目知识层。使用 `knowledge/compile` 从 13 个接手章节生成带来源的知识页，使用 `source/register` 登记额外来源，使用 `knowledge/propose` 和 `knowledge/commit` 保存带来源的项目知识，使用 `knowledge/review_request`、`knowledge/review` 和 `knowledge/combine` 完成独立互检和候选组合，使用 `knowledge/replay` 重放中断的失效传播，使用 `knowledge_lint/run` 检查过期、语义冲突、断源、图缺口和孤立页面。`resume` 会携带知识索引、过期声明、冲突和来源缺口。离线恢复会保留知识 lineage，并要求恢复后的知识重新核对。知识写入仍受任务版本、权限、事件账本和当前快照约束。

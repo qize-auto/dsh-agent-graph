@@ -75,7 +75,7 @@ export function isQuery(tool, a) {
     integrate: ['preview'],
     change: ['list'],
     source: ['list', 'read'],
-    knowledge: ['list', 'claims', 'read'],
+    knowledge: ['list', 'claims', 'read', 'causality'],
     knowledge_lint: ['list'],
   }[tool]?.includes(
     a.action ||
@@ -765,7 +765,7 @@ export function createService(settings) {
         : knowledgeQuery(s, 'sources', a)
     if (tool === 'knowledge') {
       if (a.action === 'read') return knowledgeQuery(s, 'read', a)
-      return knowledgeQuery(s, a.action === 'claims' ? 'claims' : 'list', a)
+      return knowledgeQuery(s, a.action === 'claims' ? 'claims' : a.action === 'causality' ? 'causality' : 'list', a)
     }
     if (tool === 'knowledge_lint') return knowledgeQuery(s, 'lint', a)
     if (
@@ -945,7 +945,7 @@ export function createService(settings) {
       }
       return knowledgeMutate(s, a.action, { ...a, task_id: t.task_id }, env, g)
     }
-    if (tool === 'knowledge_lint') return runKnowledgeLint(s)
+    if (tool === 'knowledge_lint') return runKnowledgeLint(s, g)
     if (tool === 'seal') return requestWitness(s, a, env, l)
     if (tool === 'change') return prepareOrStage(s, t, a, env, snap, g, l, basis)
     if (tool === 'integrate') return queueCombination(s, a, snap, g, env, l)

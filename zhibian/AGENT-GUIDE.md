@@ -76,6 +76,13 @@
 9. 用 `knowledge/combine` 组合候选时，先读取返回的 `status`。同主题互斥结论会返回 `blocked` 和冲突集合，不能通过后写入者覆盖前一个候选。
 10. 知识页是带来源的编译结果，不能替代原始文件、证据、任务门禁或不可修改事件历史。
 
+### 4.2 因果复核和全局 lint
+
+1. `source/invalidate` 会创建知识失效事件。返回 `invalidation_id`、处理状态和已处理声明数量。
+2. 传播被中断时，用 `knowledge/replay` 传入同一个 `invalidation_id` 和小于等于 500 的 `batch_size`。每一批都会保留已处理根、剩余队列和当前状态。
+3. 用 `knowledge/causality` 查看失效事件、根来源、处理水位和完成状态。依赖其他 claim 的知识声明会在后续传播中一起重开。
+4. `knowledge_lint/run` 同时检查知识声明和工程图。`semantic_conflict`、`graph_gap`、`stale_claim` 和 `unreplayed_change` 都必须在 gate 中核对。
+
 **长链、删除和同名复用**
 
 - `changes/replay` 可传 `batch_size` 限制本次重放的起点数。根据返回的 `progress`、`remaining` 和 `incomplete` 继续，重试同一次调用沿用操作号，新一批用新操作号。未完成时保留阻断。不同工作单各自重放所属轮次。

@@ -12,16 +12,39 @@ function claimSourceIds(state, claim) {
   return distinct(claim.source_refs || [])
 }
 
-function markSourceDependents(state, sourceId, reason) {
+function semanticConflict(left, right) {
+  const tokenize = (text) => new Set(text.toLowerCase().split(/[\s,.;:!?，。；：！？()（）/\\]+/).filter((x) => x.length > 1))
+  const a = tokenize(left.text), b = tokenize(right.text)
+  const shared = [...a].filter((x) => b.has(x))
+  const negative = (text) => /\b(not|no|without|disabled|false|never)\b|不|无|禁止|禁用|否定/u.test(text.toLowerCase())
+  return shared.length >= 2 && negative(left.text) !== negative(right.text)
+}
+
+function markSourceDependents(state, sourceId, reason, event = null) {
   const changed = []
-  for (const claim of Object.values(state.claims || {})) {
-    if (!active(claim) || !claimSourceIds(state, claim).includes(sourceId)) continue
+  const queue = event?.queue || Object.values(state.claims || {}).filter((x) => claimSourceIds(state, x).includes(sourceId)).map((x) => x.claim_id)
+  const seen = new Set(event?.processed || [])
+  const limit = event?.limit ?? Number.MAX_SAFE_INTEGER
+  while (queue.length && changed.length < limit) {
+    const claimId = queue.shift()
+    if (seen.has(claimId)) continue
+    seen.add(claimId)
+    const claim = state.claims?.[claimId]
+    if (!claim || !active(claim)) continue
     claim.status = claim.status === 'contradicted' ? claim.status : 'stale'
     claim.invalidated_by = reason
     claim.invalidated_at = utc()
     changed.push(claim.claim_id)
     const page = state.knowledge_pages?.[claim.page_id]
     if (page && !['contradicted', 'archived'].includes(page.status)) page.status = 'stale'
+    for (const child of Object.values(state.claims || {}))
+      if (child.depends_on_claims?.includes(claim.claim_id) && !seen.has(child.claim_id)) queue.push(child.claim_id)
+  }
+  if (event) {
+    event.processed = [...seen]
+    event.queue = queue
+    event.status = queue.length ? 'partial' : 'complete'
+    event.updated_at = utc()
   }
   return changed
 }
@@ -40,7 +63,7 @@ function sourceSummary(source) {
   }
 }
 
-function lint(state) {
+function lint(state, graph) {
   const findings = []
   const sources = state.sources || {}
   const pages = state.knowledge_pages || {}
@@ -80,11 +103,31 @@ function lint(state) {
     const texts = distinct(rows.map((x) => x.text))
     if (texts.length > 1)
       push('conflict', 'block', topic, '同一主题存在多个当前结论', rows.map((x) => x.claim_id))
+    for (let i = 0; i < rows.length; i++)
+      for (let j = i + 1; j < rows.length; j++)
+        if (semanticConflict(rows[i], rows[j]))
+          push('semantic_conflict', 'block', topic, '同一主题存在互相否定的语义结论', [rows[i].claim_id, rows[j].claim_id])
+  }
+  const semanticGroups = new Map()
+  for (const claim of Object.values(claims)) {
+    if (!active(claim)) continue
+    if (!semanticGroups.has(claim.topic)) semanticGroups.set(claim.topic, [])
+    semanticGroups.get(claim.topic).push(claim)
+  }
+  for (const [topic, rows] of semanticGroups) {
+    for (let i = 0; i < rows.length; i++)
+      for (let j = i + 1; j < rows.length; j++)
+        if (semanticConflict(rows[i], rows[j]))
+          push('semantic_conflict', 'block', topic, '历史或当前声明存在互相否定的语义结论', [rows[i].claim_id, rows[j].claim_id])
   }
   for (const item of Object.values(pages)) {
     if (active(item) && !(item.claim_ids || []).length)
       push('orphan_page', 'warn', item.page_id, '知识页没有声明')
   }
+  for (const gap of graph?.gaps || [])
+    if (['missing_export', 'missing_contract_endpoint', 'unresolved', 'unreadable_directory', 'unreadable_or_unstable', 'max_files'].includes(gap.kind))
+      push('graph_gap', 'block', gap.path || gap.kind, '工程图存在未解决覆盖缺口')
+  for (const change of state.unsettled || []) push('unreplayed_change', 'block', change, '知识或影响传播仍未重放')
   return findings
 }
 
@@ -97,6 +140,8 @@ export function knowledgeQuery(state, action, input = {}) {
     return page(Object.values(state.sources || {}).map(sourceSummary), input.offset, input.limit)
   if (action === 'lint')
     return page(state.lint_findings || [], input.offset, input.limit)
+  if (action === 'causality')
+    return page(state.knowledge_causality || [], input.offset, input.limit)
   if (action === 'read') {
     const item = state.knowledge_pages?.[input.page_id]
     ensure(item, 'UNKNOWN_KNOWLEDGE', '知识页不存在')
@@ -123,6 +168,7 @@ export function knowledgeMutate(state, action, input, env, graph) {
   state.knowledge_candidates ??= {}
   state.knowledge_reviews ??= {}
   state.knowledge_combinations ??= {}
+  state.knowledge_causality ??= []
   state.knowledge_seq = (state.knowledge_seq || 0) + 1
   state.knowledge_rev = state.knowledge_seq
   if (action === 'register') {
@@ -149,8 +195,21 @@ export function knowledgeMutate(state, action, input, env, graph) {
     const source = sourceFor(state, input.source_id)
     source.status = 'invalidated'
     source.invalidated_at = utc()
-    const claims = markSourceDependents(state, source.source_id, input.reason || 'source invalidated')
-    return { source_id: source.source_id, status: source.status, invalidated_claims: claims }
+    const event = { invalidation_id: id('knowledge-invalidation'), source_id: source.source_id, reason: input.reason || 'source invalidated', at: utc(), processed: [], queue: Object.values(state.claims || {}).filter((x) => claimSourceIds(state, x).includes(source.source_id)).map((x) => x.claim_id), limit: input.batch_size || Number.MAX_SAFE_INTEGER }
+    state.knowledge_causality.push(event)
+    const claims = markSourceDependents(state, source.source_id, event.reason, event)
+    return { source_id: source.source_id, status: source.status, invalidated_claims: claims, invalidation_id: event.invalidation_id, status_detail: event.status }
+  }
+  if (action === 'replay') {
+    const event = state.knowledge_causality.find((x) => x.invalidation_id === input.invalidation_id)
+    ensure(event, 'UNKNOWN_INVALIDATION', '失效传播事件不存在')
+    const batch = Math.max(1, Math.min(input.batch_size || 500, 500))
+    const pending = event.queue.length ? event.queue : Object.values(state.claims || {}).filter((x) => claimSourceIds(state, x).includes(event.source_id)).map((x) => x.claim_id)
+    event.queue = pending.slice(0, batch)
+    event.limit = batch
+    const before = event.processed.length
+    const claims = markSourceDependents(state, event.source_id, event.reason, event)
+    return { invalidation_id: event.invalidation_id, processed: event.processed.length - before, total: event.processed.length, remaining: event.queue.length, status: event.status, invalidated_claims: claims }
   }
   if (action === 'propose') {
     const source_ids = distinct(input.source_ids || [])
@@ -171,6 +230,7 @@ export function knowledgeMutate(state, action, input, env, graph) {
       status: 'proposed',
       review_domains: distinct(input.review_domains || []),
       review_ids: [],
+      depends_on_claims: distinct(input.depends_on_claims || []),
     }
     return state.knowledge_candidates[candidate_id]
   }
@@ -266,7 +326,7 @@ export function knowledgeMutate(state, action, input, env, graph) {
       const conflict_id = id('conflict')
       state.conflicts[conflict_id] = {
         conflict_id,
-        kind: 'same_topic_different_claim',
+        kind: existing.some((x) => semanticConflict(x, candidate)) ? 'semantic_conflict' : 'same_topic_different_claim',
         severity: 'block',
         left_claim: prior.claim_id,
         right_claim: claim_id,
@@ -285,6 +345,7 @@ export function knowledgeMutate(state, action, input, env, graph) {
       text: candidate.text,
       status: conflict_ids.length ? 'contradicted' : 'current',
       source_refs: candidate.source_refs,
+      depends_on_claims: candidate.depends_on_claims || [],
       contradiction_set: conflict_ids,
       created_by: env.actor,
       model: candidate.model,
@@ -313,8 +374,8 @@ export function knowledgeMutate(state, action, input, env, graph) {
   ensure(false, 'INVALID_INPUT', '未知知识写入动作')
 }
 
-export function runKnowledgeLint(state) {
-  state.lint_findings = lint(state)
+export function runKnowledgeLint(state, graph) {
+  state.lint_findings = lint(state, graph)
   state.last_lint = { at: utc(), count: state.lint_findings.length }
   return { count: state.lint_findings.length, findings: state.lint_findings }
 }
