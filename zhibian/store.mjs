@@ -39,6 +39,8 @@ function initial() {
     knowledge_pages: {},
     claims: {},
     knowledge_candidates: {},
+    knowledge_reviews: {},
+    knowledge_combinations: {},
     conflicts: {},
     lint_findings: [],
     knowledge_seq: 0,

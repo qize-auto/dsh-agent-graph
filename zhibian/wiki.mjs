@@ -121,6 +121,8 @@ export function knowledgeMutate(state, action, input, env, graph) {
   state.conflicts ??= {}
   state.lint_findings ??= []
   state.knowledge_candidates ??= {}
+  state.knowledge_reviews ??= {}
+  state.knowledge_combinations ??= {}
   state.knowledge_seq = (state.knowledge_seq || 0) + 1
   state.knowledge_rev = state.knowledge_seq
   if (action === 'register') {
@@ -167,13 +169,95 @@ export function knowledgeMutate(state, action, input, env, graph) {
       snapshot_id: graph.snapshot_id,
       task_id: input.task_id || null,
       status: 'proposed',
+      review_domains: distinct(input.review_domains || []),
+      review_ids: [],
     }
     return state.knowledge_candidates[candidate_id]
+  }
+  if (action === 'review_request') {
+    ensure(env.authenticated, 'ACCESS_DENIED', '独立知识复核需要个人凭据')
+    const candidate = state.knowledge_candidates[input.candidate_id]
+    ensure(candidate?.status === 'proposed', 'UNKNOWN_KNOWLEDGE', '候选不存在或已提交')
+    const reviewer = required(input.reviewer, 'reviewer')
+    ensure(reviewer !== env.actor, 'SELF_REVIEW', '候选作者不能自审')
+    const domain = required(input.domain, 'domain')
+    ensure(candidate.review_domains.includes(domain), 'INVALID_INPUT', '未声明该复核领域')
+    const basis = digest([candidate.candidate_id, candidate.snapshot_id, candidate.source_refs, candidate.text, candidate.review_domains])
+    ensure(
+      !Object.values(state.knowledge_reviews).some(
+        (x) => x.candidate_id === candidate.candidate_id && x.reviewer === reviewer && x.domain === domain && x.status === 'pending' && x.basis === basis
+      ),
+      'DUPLICATE_REVIEW',
+      '该知识复核已发起'
+    )
+    const review = {
+      review_id: id('knowledge-review'),
+      candidate_id: candidate.candidate_id,
+      reviewer,
+      requester: env.actor,
+      domain,
+      basis,
+      status: 'pending',
+      at: utc(),
+      opinions: [],
+    }
+    state.knowledge_reviews[review.review_id] = review
+    candidate.review_ids.push(review.review_id)
+    return review
+  }
+  if (action === 'review') {
+    ensure(env.authenticated, 'ACCESS_DENIED', '独立知识复核需要个人凭据')
+    const review = state.knowledge_reviews[input.review_id]
+    ensure(review && review.reviewer === env.actor, 'ACCESS_DENIED', '只有指定复核者可以提交意见')
+    const candidate = state.knowledge_candidates[review.candidate_id]
+    const basis = digest([candidate.candidate_id, candidate.snapshot_id, candidate.source_refs, candidate.text, candidate.review_domains])
+    ensure(review.status === 'pending' && input.review_basis === basis, 'STALE_REVISION', '知识候选或复核依据已变化')
+    ensure(['approve', 'reject', 'revoke'].includes(input.verdict), 'INVALID_INPUT', '无效复核结论')
+    if (input.verdict === 'revoke') {
+      ensure(review.status === 'approved', 'NOT_READY', '只能撤回已通过的复核')
+      review.status = 'revoked'
+    } else review.status = input.verdict === 'approve' ? 'approved' : 'rejected'
+    review.opinions.push({ at: utc(), actor: env.actor, verdict: input.verdict, detail: required(input.detail, 'detail'), artifact_ref: required(input.artifact_ref, 'artifact_ref') })
+    return { review_id: review.review_id, candidate_id: review.candidate_id, verdict: review.status, domain: review.domain, review_basis: basis }
+  }
+  if (action === 'combine') {
+    const ids = distinct(input.candidate_ids || []).sort()
+    ensure(ids.length >= 2, 'INVALID_INPUT', '组合至少需要两个知识候选')
+    const candidates = ids.map((x) => state.knowledge_candidates[x])
+    ensure(candidates.every((x) => x?.status === 'proposed'), 'UNKNOWN_KNOWLEDGE', '组合候选必须处于 proposed')
+    ensure(new Set(candidates.map((x) => x.snapshot_id)).size === 1, 'STALE_REVISION', '组合候选不属于同一快照')
+    const conflicts = []
+    for (let i = 0; i < candidates.length; i++)
+      for (let j = i + 1; j < candidates.length; j++)
+        if (candidates[i].topic === candidates[j].topic && candidates[i].text !== candidates[j].text)
+          conflicts.push({ left: candidates[i].candidate_id, right: candidates[j].candidate_id, topic: candidates[i].topic })
+    const combination_id = id('knowledge-combination')
+    const row = { combination_id, candidate_ids: ids, status: conflicts.length ? 'blocked' : 'pending_review', conflicts, created_by: env.actor, created_at: utc(), reviews: [] }
+    state.knowledge_combinations[combination_id] = row
+    if (conflicts.length) return row
+    const approvals = []
+    for (const candidate of candidates) {
+      const reviews = candidate.review_ids.map((x) => state.knowledge_reviews[x]).filter((x) => x?.status === 'approved')
+      for (const review of reviews) approvals.push(review)
+      const domains = new Set(reviews.map((x) => x.domain))
+      ensure(candidate.review_domains.every((x) => domains.has(x)), 'REVIEW_REQUIRED', '组合缺少独立知识复核')
+    }
+    ensure(new Set(approvals.map((x) => x.reviewer)).size >= 2, 'DISTINCT_REVIEWER', '组合需要至少两个独立复核者')
+    row.status = 'ready'
+    row.reviews = approvals.map((x) => x.review_id)
+    return row
   }
   if (['commit', 'correct'].includes(action)) {
     const candidate = state.knowledge_candidates[input.candidate_id]
     ensure(candidate, 'UNKNOWN_KNOWLEDGE', '知识候选不存在')
     ensure(candidate.snapshot_id === graph.snapshot_id, 'STALE_REVISION', '知识候选依据已变化')
+    if (candidate.review_domains?.length) {
+      const approved = candidate.review_ids
+        .map((x) => state.knowledge_reviews[x])
+        .filter((x) => x?.status === 'approved')
+      ensure(candidate.review_domains.every((x) => approved.some((r) => r.domain === x)), 'REVIEW_REQUIRED', '知识候选缺少独立领域复核')
+      ensure(new Set(approved.map((x) => x.reviewer)).size >= candidate.review_domains.length, 'DISTINCT_REVIEWER', '知识候选需要独立复核者')
+    }
     const page_id = input.page_id || id('knowledge-page')
     const existing = Object.values(state.claims).filter((x) => active(x) && x.topic === candidate.topic && x.text !== candidate.text)
     const claim_id = id('claim')

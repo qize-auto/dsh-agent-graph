@@ -338,7 +338,7 @@ tool('source', '登记、查看和失效项目知识的原始来源。来源变�
   scope: value,
 })
 tool('knowledge', '管理带来源、版本和状态的项目知识声明与知识页。', {
-  action: action('list', 'claims', 'read', 'compile', 'propose', 'commit', 'correct'),
+  action: action('list', 'claims', 'read', 'compile', 'propose', 'commit', 'correct', 'review_request', 'review', 'combine'),
   page_id: key.optional(),
   candidate_id: key.optional(),
   topic: value,
@@ -346,6 +346,15 @@ tool('knowledge', '管理带来源、版本和状态的项目知识声明与知�
   text: value,
   source_ids: paths,
   model: value,
+  reviewer: value,
+  domain: value,
+  review_id: key.optional(),
+  review_basis: value,
+  verdict: action('approve', 'reject', 'revoke'),
+  artifact_ref: value,
+  detail: value,
+  review_domains: paths,
+  candidate_ids: paths,
   ...page,
 })
 tool('knowledge_lint', '检查项目知识的断源、过期、冲突、断链和孤立页面。', {

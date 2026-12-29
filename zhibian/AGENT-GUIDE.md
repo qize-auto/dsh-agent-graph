@@ -72,7 +72,9 @@
 5. 来源发生变化时使用 `source/invalidate`。引用它的知识声明会进入 `stale`，相关 `gate` 会显示 `KNOWLEDGE_STALE`。
 6. 同一主题出现互斥当前结论时，两个声明和冲突记录都会保留。用 `knowledge_lint/run` 查看 `contradiction`、`stale_source`、`broken_source`、`missing_source` 和 `orphan_page`。
 7. `resume` 会显示知识 revision、页面索引、过期声明、冲突和来源缺口。离线 fork 后，读取 `knowledge.lineage`，恢复继承的页面必须重新核对。
-8. 知识页是带来源的编译结果，不能替代原始文件、证据、任务门禁或不可修改事件历史。
+8. 需要独立互检时，用 `knowledge/review_request` 指定领域和复核者。复核者用 `knowledge/review` 提交当前 `review_basis`、结论和 artifact_ref。候选提交前，所有声明的领域都必须有通过且相互独立的复核。
+9. 用 `knowledge/combine` 组合候选时，先读取返回的 `status`。同主题互斥结论会返回 `blocked` 和冲突集合，不能通过后写入者覆盖前一个候选。
+10. 知识页是带来源的编译结果，不能替代原始文件、证据、任务门禁或不可修改事件历史。
 
 **长链、删除和同名复用**
 
