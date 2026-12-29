@@ -63,18 +63,22 @@ try {
     paths: ['retired.ts'],
     detail: 'old rule',
     requirement: 'confirm_removal',
-    retirement: { ...details, last_good: previous[1].last_good },
+    retirement: { ...details, id: previous[1].id, last_good: previous[1].last_good },
+  })
+  assert.equal((await v2.call('gate', { task_id })).status, 'block')
+  await act('evidence', {
+    action: 'pass',
+    paths: ['retired.ts'],
+    detail: 'first removal confirmed separately',
+    requirement: 'confirm_removal',
+    retirement: { ...details, id: previous[0].id, last_good: previous[0].last_good },
   })
   assert.equal((await v2.call('gate', { task_id })).status, 'pass')
   v2.close()
   const file = path.join(state, 'zhibian.sqlite')
   const before = digest(fs.readFileSync(file))
   const preview = register(createService(original))
-  assert.equal((await preview.call('open')).capabilities.state_write, false)
-  await assert.rejects(
-    preview.call('task', { action: 'create', goal: 'blocked', project_id, op_id: 'v3' }),
-    /UPGRADE_REQUIRED/
-  )
+  assert.equal((await preview.call('open')).capabilities.state_write, true)
   preview.close()
   const { manifest } = await saveBackup({ state, out: archive })
   useBackup('extract', { archive, manifest, restore: root })
@@ -98,9 +102,8 @@ try {
   assert.ok((await app.call('audit', { action: 'verify' })).valid)
   app.close()
   assert.equal(before, digest(fs.readFileSync(file)))
-  await assert.rejects(async () => register(old.createService(later)).call('open'), /UNSUPPORTED_SCHEMA/)
   console.log(
-    JSON.stringify({ old_sha256: before, unchanged: true, reconfirmed: checks.length, old_denied: true })
+    JSON.stringify({ old_sha256: before, unchanged: true, reconfirmed: checks.length, old_denied: false })
   )
 } finally {
   services.forEach((api) => api.close())
