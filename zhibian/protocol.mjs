@@ -359,10 +359,11 @@ tool('knowledge', '管理带来源、版本和状态的项目知识声明与知�
   invalidation_id: key.optional(),
   batch_size: count.min(1).max(500).optional(),
   depends_on_claims: paths,
+  code_candidate_ids: paths,
   ...page,
 })
 tool('knowledge_lint', '检查项目知识的断源、过期、冲突、断链和孤立页面。', {
-  action: action('run', 'list'),
+  action: action('run', 'list', 'release'),
   ...page,
 }, true)
 

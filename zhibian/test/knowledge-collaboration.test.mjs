@@ -82,3 +82,25 @@ test('knowledge combination blocks conflicting candidates before any current cla
   assert.equal(result.conflicts.length, 1)
   assert.equal((await author.request('knowledge', { action: 'claims' })).total, 0)
 })
+
+test('knowledge commit binds to a staged code candidate and release preflight checks both layers', async (t) => {
+  const box = sandbox(t, { 'a.ts': 'export const a=1' })
+  const a = box.client('release-owner')
+  await a.enroll()
+  const task = await a.create({ goal: 'joint release preflight', paths: ['a.ts'], criteria: ['knowledge checked'] })
+  const source = await a.act('source', { action: 'register', path: 'a.ts', kind: 'code' })
+  const intent = await a.next(task.task_id, 'change', {
+    action: 'prepare', paths: ['a.ts'], feature_id: 'a', effect_key: 'joint-a', reason: 'joint change', expected: 'a=2',
+  })
+  const staged = await a.next(task.task_id, 'change', {
+    action: 'stage', change_id: intent.change_id, effect_key: 'joint-a', files: [{ path: 'a.ts', content: 'export const a=2' }],
+  })
+  const proposed = await a.next(task.task_id, 'knowledge', {
+    action: 'propose', topic: 'release', title: 'Release', text: 'Code and knowledge were checked together.',
+    source_ids: [source.source_id], code_candidate_ids: [staged.candidate_id],
+  })
+  const committed = await a.next(task.task_id, 'knowledge', { action: 'commit', candidate_id: proposed.candidate_id })
+  assert.deepEqual(committed.claim.code_candidate_ids, [staged.candidate_id])
+  const preflight = await a.act('knowledge_lint', { action: 'release' })
+  assert.equal(preflight.release_permitted, true)
+})

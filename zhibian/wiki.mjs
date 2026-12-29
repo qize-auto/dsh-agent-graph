@@ -231,6 +231,7 @@ export function knowledgeMutate(state, action, input, env, graph) {
       review_domains: distinct(input.review_domains || []),
       review_ids: [],
       depends_on_claims: distinct(input.depends_on_claims || []),
+      code_candidate_ids: distinct(input.code_candidate_ids || []),
     }
     return state.knowledge_candidates[candidate_id]
   }
@@ -311,6 +312,10 @@ export function knowledgeMutate(state, action, input, env, graph) {
     const candidate = state.knowledge_candidates[input.candidate_id]
     ensure(candidate, 'UNKNOWN_KNOWLEDGE', '知识候选不存在')
     ensure(candidate.snapshot_id === graph.snapshot_id, 'STALE_REVISION', '知识候选依据已变化')
+    for (const candidateId of candidate.code_candidate_ids || []) {
+      const code = Object.values(state.intents || {}).find((x) => x.candidate_id === candidateId)
+      ensure(code && ['staged', 'committed'].includes(code.status) && code.task === candidate.task_id && code.baseline === graph.snapshot_id, 'STALE_REVISION', '知识候选与代码候选不再属于同一任务或快照')
+    }
     if (candidate.review_domains?.length) {
       const approved = candidate.review_ids
         .map((x) => state.knowledge_reviews[x])
@@ -346,6 +351,7 @@ export function knowledgeMutate(state, action, input, env, graph) {
       status: conflict_ids.length ? 'contradicted' : 'current',
       source_refs: candidate.source_refs,
       depends_on_claims: candidate.depends_on_claims || [],
+      code_candidate_ids: candidate.code_candidate_ids || [],
       contradiction_set: conflict_ids,
       created_by: env.actor,
       model: candidate.model,
@@ -378,6 +384,21 @@ export function runKnowledgeLint(state, graph) {
   state.lint_findings = lint(state, graph)
   state.last_lint = { at: utc(), count: state.lint_findings.length }
   return { count: state.lint_findings.length, findings: state.lint_findings }
+}
+
+export function releasePreflight(state, graph) {
+  const lint = runKnowledgeLint(state, graph)
+  const blockers = lint.findings.filter((x) => x.status === 'open' && ['block', 'error'].includes(x.severity))
+  const stale = Object.values(state.claims || {}).filter((x) => ['stale', 'contradicted'].includes(x.status))
+  const pendingReviews = Object.values(state.knowledge_reviews || {}).filter((x) => x.status === 'pending')
+  return {
+    release_permitted: blockers.length === 0 && stale.length === 0 && pendingReviews.length === 0,
+    blockers: blockers.map((x) => x.finding_id),
+    stale_claims: stale.map((x) => x.claim_id),
+    pending_reviews: pendingReviews.map((x) => x.review_id),
+    lint_count: lint.count,
+    production_permitted: false,
+  }
 }
 
 export function knowledgeSummary(state) {
