@@ -36,7 +36,7 @@ test('loopback MCP refuses unauthenticated requests and honors separate principa
     await c.connect(
       new StreamableHTTPClientTransport(url, { requestInit: { headers: { Authorization: 'Bearer ' + token } } })
     )
-    assert.equal((await c.listTools()).tools.length, 24)
+    assert.equal((await c.listTools()).tools.length, 27)
     return async (tool, input) => c.callTool({ name: 'zhibian_' + tool, arguments: input })
   }
   const edit = await connect(tokens[0])

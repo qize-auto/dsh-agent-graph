@@ -63,6 +63,15 @@
 6. 删除前保存原件。用 `read/retirements` 核对每个删除对象，提交 `confirm_removal` 时逐个提供 `retirement` 的 `last_good`、`reason`、`consumer_check`、`data`，建议补充 `replacement`、`restore_conditions`。必须使用清单中的真实原件摘要。
 7. 最后再次 `gate`。`block` 或 `unknown` 需要继续处理。只有推断提示时，允许保留提示结束本地范围。`task/complete` 会再次核对当前依据、验收条件和有效指令。正式合入、构建和部署需各自的外部验证。
 
+### 4.1 项目知识层
+
+1. 用 `source/register` 登记实际读取的文件来源。返回的 `source_id` 绑定文件摘要和当前工程快照。
+2. 用 `knowledge/propose` 生成候选知识，必须提供 `topic`、`text` 和一个或多个 `source_ids`。候选不会自动成为当前结论。
+3. 核对来源仍为 `current` 后，用当前任务版本和 `basis` 调用 `knowledge/commit`。提交会保留来源、Agent、模型、快照和事件序号。
+4. 来源发生变化时使用 `source/invalidate`。引用它的知识声明会进入 `stale`，相关 `gate` 会显示 `KNOWLEDGE_STALE`。
+5. 同一主题出现互斥当前结论时，两个声明和冲突记录都会保留。用 `knowledge_lint/run` 查看 `contradiction`、`stale_source`、`broken_source`、`missing_source` 和 `orphan_page`。
+6. 知识页是带来源的编译结果，不能替代原始文件、证据、任务门禁或不可修改事件历史。
+
 **长链、删除和同名复用**
 
 - `changes/replay` 可传 `batch_size` 限制本次重放的起点数。根据返回的 `progress`、`remaining` 和 `incomplete` 继续，重试同一次调用沿用操作号，新一批用新操作号。未完成时保留阻断。不同工作单各自重放所属轮次。

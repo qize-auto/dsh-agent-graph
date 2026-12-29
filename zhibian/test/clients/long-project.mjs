@@ -104,7 +104,7 @@ async function connect(identity) {
     cwd: dir,
   })
   await c.connect(transport)
-  assert.equal((await c.listTools()).tools.length, 24)
+  assert.equal((await c.listTools()).tools.length, 27)
   async function call(tool, params = {}) {
     const ans = await c.callTool({ name: 'zhibian_' + tool, arguments: params })
     const data = JSON.parse(ans.content[0].text)

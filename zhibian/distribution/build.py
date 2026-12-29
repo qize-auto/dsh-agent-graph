@@ -88,7 +88,7 @@ def build(runtime, target, offline):
         data = json.loads(result.stdout)
         if key == "doctor":
             assert (
-                data["tools"] == 24
+                data["tools"] == 27
                 and data["sqlite_write"]
                 and data["python"]["available"]
             )

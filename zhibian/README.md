@@ -2,7 +2,7 @@
 
 知变帮助开发者和 Agent 接手陌生工程、追踪多层影响、检查遗漏，并保留变更和恢复依据。Windows x64 便携包包含 Node.js、Python、语法解析器和锁定依赖。目标工程无需安装知变。其他平台可从源码评估。
 
-**当前版本 1.2.0-rc.5**　新库使用格式 3。已有早期版本记录，请先阅读 [版本兼容与受限信息](OPERATIONS.md#版本兼容与受限信息)。原 DSH 档案可只读预检后显式导入。
+**当前版本 1.3.0-rc.1**　新库使用格式 3。已有早期版本记录，请先阅读 [版本兼容与受限信息](OPERATIONS.md#版本兼容与受限信息)。原 DSH 档案可只读预检后显式导入。
 
 ## 先体验一次交接
 
@@ -65,3 +65,5 @@ npm.cmd run test:zhibian
 - [权限、存储、恢复与排错](OPERATIONS.md)
 - [外部证明和范围判定](ATTESTATIONS.md)
 - [项目清单](examples/projects.json)、[角色样例](examples/roles.json)、[契约规则](examples/contracts.json)
+
+1.3 增加项目知识层。使用 `source/register` 登记来源，使用 `knowledge/propose` 和 `knowledge/commit` 保存带来源的项目知识，使用 `knowledge_lint/run` 检查过期、冲突、断源和孤立页面。知识写入仍受任务版本、权限、事件账本和当前快照约束。

@@ -128,6 +128,11 @@ tool(
       'notices',
       'observation',
       'jobs'
+      ,
+      'knowledge',
+      'claims',
+      'sources',
+      'lint_findings'
     ),
   },
   true
@@ -322,6 +327,29 @@ tool('seal', '检查保留回执能力。独立保留未配置时拒绝 request�
   seal_id: key.optional(),
   checkpoint_id: key.optional(),
 })
+
+tool('source', '登记、查看和失效项目知识的原始来源。来源变化会重开引用它的知识声明。', {
+  action: action('list', 'register', 'read', 'invalidate'),
+  source_id: key.optional(),
+  path: value,
+  kind: value,
+  scope: value,
+})
+tool('knowledge', '管理带来源、版本和状态的项目知识声明与知识页。', {
+  action: action('list', 'claims', 'read', 'propose', 'commit', 'correct'),
+  page_id: key.optional(),
+  candidate_id: key.optional(),
+  topic: value,
+  title: value,
+  text: value,
+  source_ids: paths,
+  model: value,
+  ...page,
+})
+tool('knowledge_lint', '检查项目知识的断源、过期、冲突、断链和孤立页面。', {
+  action: action('run', 'list'),
+  ...page,
+}, true)
 
 tool('team', '协调者创建团队、管理成员。revoke 使对应租约和待交接失效。', {
   action: action('list', 'create', 'add', 'revoke'),

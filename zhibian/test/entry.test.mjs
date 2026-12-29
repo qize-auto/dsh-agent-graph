@@ -20,7 +20,7 @@ test('repository entry runs doctor, inspect and MCP config; old plugin entry sta
     })
   const p = run('doctor')
   assert.equal(p.status, 0, p.stderr)
-  assert.equal(JSON.parse(p.stdout).tools, 24)
+  assert.equal(JSON.parse(p.stdout).tools, 27)
   assert.equal(run('inspect', [root]).status, 0)
   const q = run('config', ['--root', root, '--state', state])
   assert.equal(q.status, 0, q.stderr)

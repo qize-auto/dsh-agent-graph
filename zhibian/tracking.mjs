@@ -649,6 +649,11 @@ export function evaluate(
   )
   const criticalIssues = openIssues.filter((i) => i.mustResolve || (i.due && Date.parse(i.due) < Date.now()))
   const effects = Object.values(s.effects).filter((x) => ['pending', 'unknown', 'partial'].includes(x.state))
+  const knowledgeClaims = Object.values(s.claims || {})
+  const staleKnowledge = knowledgeClaims.filter((x) => ['stale', 'contradicted'].includes(x.status))
+  const knowledgeBlockers = (s.lint_findings || []).filter(
+    (x) => x.status === 'open' && ['block', 'error'].includes(x.severity)
+  )
   const reviews = reviewStatus(s, task)
   const gaps = gapList(g)
   const waivers = activeBoundaries(s, g, task)
@@ -676,6 +681,8 @@ export function evaluate(
   if (requiredItems.length) reasons.push('PENDING_IMPACT')
   if (criticalIssues.length) reasons.push('OPEN_RISK')
   if (effects.length) reasons.push('EFFECT_UNKNOWN')
+  if (staleKnowledge.length) reasons.push('KNOWLEDGE_STALE')
+  if (knowledgeBlockers.some((x) => x.severity === 'block')) reasons.push('KNOWLEDGE_CONFLICT')
   if (!reviews.ready) reasons.push('REVIEW_REQUIRED')
   if (s.unsettled.length) reasons.push('PENDING_REPLAY')
   if (!Object.keys(g.nodes).length) reasons.push('EMPTY')
@@ -750,6 +757,10 @@ export function evaluate(
     gaps,
     open_risks: openIssues,
     effects,
+    knowledge: {
+      stale: staleKnowledge.map((x) => x.claim_id),
+      blockers: knowledgeBlockers.map((x) => x.finding_id),
+    },
     counts: {
       required: requiredItems.length,
       hints: hints.length,

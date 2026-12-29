@@ -52,7 +52,7 @@ async function open(name, entry, access) {
   sessions.push(c)
   await c.connect(new StdioClientTransport({ ...spec, cwd: dir }))
   const tools = await c.listTools()
-  assert.equal(tools.tools.length, 24)
+  assert.equal(tools.tools.length, 27)
   async function request(short, a = {}) {
     const result = await c.callTool({
       name: 'zhibian_' + short,
@@ -91,7 +91,7 @@ try {
   const { manager, editor, peer, contractReviewer, recoveryReviewer, observer } = users
   const enrolled = await manager.write('open', { mode: 'enroll' })
   project_id = enrolled.project_id
-  emit({ version: run(['--version']).version, clients: sessions.length, tools: 24 })
+  emit({ version: run(['--version']).version, clients: sessions.length, tools: 27 })
   await assert.rejects(observer.write('task', { action: 'create', goal: 'not allowed' }), /ACCESS_DENIED/)
   const team = await manager.write('team', { action: 'create', name: 'orders', members: Object.keys(users) })
   const tasks = [],

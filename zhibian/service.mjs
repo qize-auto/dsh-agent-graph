@@ -51,6 +51,7 @@ import { claim, createTask, ensureWriter, transfer, updateTask, version } from '
 import { assign, teamChange, review, expireReviews } from './cooperation.mjs'
 import { checkpoint, recoverView, restoreOperation } from './archive.mjs'
 import { appendRefusal, refusals } from './refusals.mjs'
+import { knowledgeQuery, knowledgeMutate, runKnowledgeLint } from './wiki.mjs'
 
 const pure = new Set(['resume', 'read', 'locate', 'impact', 'gate', 'omissions'])
 export function isQuery(tool, a) {
@@ -73,6 +74,9 @@ export function isQuery(tool, a) {
     claim: ['list'],
     integrate: ['preview'],
     change: ['list'],
+    source: ['list', 'read'],
+    knowledge: ['list', 'claims', 'read'],
+    knowledge_lint: ['list'],
   }[tool]?.includes(
     a.action ||
       {
@@ -709,6 +713,10 @@ export function createService(settings) {
         jobs: () => Object.values(s.jobs || {}).filter((j) => !t || j.task === t.task_id),
         observation: () => Object.values(s.observations || {}),
         notices: () => t?.notices || [],
+        knowledge: () => Object.values(s.knowledge_pages || {}),
+        claims: () => Object.values(s.claims || {}),
+        sources: () => Object.values(s.sources || {}),
+        lint_findings: () => s.lint_findings || [],
       }
       ensure(Object.hasOwn(lists, section), 'INVALID_INPUT', '未知章节')
       let list = lists[section]()
@@ -750,6 +758,15 @@ export function createService(settings) {
         a.limit
       )
     if (tool === 'open') return overview(s, snap, g, t, true)
+    if (tool === 'source')
+      return a.action === 'read'
+        ? knowledgeQuery(s, 'source', a)
+        : knowledgeQuery(s, 'sources', a)
+    if (tool === 'knowledge') {
+      if (a.action === 'read') return knowledgeQuery(s, 'read', a)
+      return knowledgeQuery(s, a.action === 'claims' ? 'claims' : 'list', a)
+    }
+    if (tool === 'knowledge_lint') return knowledgeQuery(s, 'lint', a)
     if (
       !packetRead &&
       !(tool === 'read' && a.section === 'candidate') &&
@@ -917,6 +934,13 @@ export function createService(settings) {
   }
 
   function mutate(tool, a, s, snap, g, l, t, basis) {
+    if (tool === 'source') return knowledgeMutate(s, a.action, a, env, g)
+    if (tool === 'knowledge') {
+      ensure(t, 'UNKNOWN_TASK', '知识写入需要明确任务')
+      ensure(a.action === 'propose' || a.basis === basis, 'STALE_REVISION', '知识写入依据已变化')
+      return knowledgeMutate(s, a.action, { ...a, task_id: t.task_id }, env, g)
+    }
+    if (tool === 'knowledge_lint') return runKnowledgeLint(s)
     if (tool === 'seal') return requestWitness(s, a, env, l)
     if (tool === 'change') return prepareOrStage(s, t, a, env, snap, g, l, basis)
     if (tool === 'integrate') return queueCombination(s, a, snap, g, env, l)

@@ -35,6 +35,13 @@ function initial() {
     pending: [],
     unsettled: [],
     coverage: [],
+    sources: {},
+    knowledge_pages: {},
+    claims: {},
+    knowledge_candidates: {},
+    conflicts: {},
+    lint_findings: [],
+    knowledge_seq: 0,
     nextEpoch: 0,
     archive: { mode: 'local', sealed_seq: 0 },
   }
