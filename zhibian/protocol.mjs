@@ -133,6 +133,8 @@ tool(
       'claims',
       'sources',
       'lint_findings'
+      ,
+      'knowledge_lineage'
     ),
   },
   true
@@ -336,7 +338,7 @@ tool('source', '登记、查看和失效项目知识的原始来源。来源变�
   scope: value,
 })
 tool('knowledge', '管理带来源、版本和状态的项目知识声明与知识页。', {
-  action: action('list', 'claims', 'read', 'propose', 'commit', 'correct'),
+  action: action('list', 'claims', 'read', 'compile', 'propose', 'commit', 'correct'),
   page_id: key.optional(),
   candidate_id: key.optional(),
   topic: value,

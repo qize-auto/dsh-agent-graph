@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import path from 'node:path'
 import { sandbox } from './sandbox.mjs'
+import { saveBackup, useBackup } from '../vault.mjs'
 
 async function setup(t, files = { 'a.ts': 'export const a=1', 'b.ts': 'export const b=2' }) {
   const box = sandbox(t, files)
@@ -79,4 +81,41 @@ test('conflicting current claims are retained and block knowledge convergence', 
   const lint = await a.act('knowledge_lint', { action: 'run' })
   assert.ok(lint.findings.some((x) => x.kind === 'contradiction' && x.severity === 'block'))
   assert.ok((await a.request('gate', { task_id })).reasons.includes('KNOWLEDGE_CONFLICT'))
+})
+
+test('compile creates thirteen source-backed pages and resume exposes the knowledge index', async (t) => {
+  const { a, next, task_id } = await setup(t)
+  const compiled = await next('knowledge', { action: 'compile' })
+  assert.equal(compiled.compiled, 13)
+  const pages = await a.request('knowledge', { action: 'list' })
+  assert.equal(pages.total, 13)
+  assert.ok(pages.items.every((x) => x.generated && x.claim_ids.length))
+  const packet = await a.request('resume', { task_id })
+  assert.equal(packet.knowledge.counts.pages, 13)
+  assert.equal(packet.knowledge.pages.length, 13)
+  assert.equal(packet.versions.knowledge_rev, compiled.revision)
+})
+
+test('fork preserves knowledge lineage and marks inherited pages stale for recheck', async (t) => {
+  const box = sandbox(t)
+  const a = box.client('archive-owner')
+  await a.enroll()
+  const task = await a.create({ goal: 'archive knowledge', criteria: ['knowledge checked'] })
+  await a.next(task.task_id, 'knowledge', { action: 'compile' })
+  const archive = path.join(box.dir, 'knowledge-backup')
+  const saved = await saveBackup({ state: box.state, out: archive })
+  a.close()
+  const root = path.join(box.dir, 'knowledge-restored')
+  const state = path.join(box.dir, 'knowledge-restored-state')
+  useBackup('extract', { archive, manifest: saved.manifest, restore: root })
+  const fork = useBackup('fork', { archive, manifest: saved.manifest, root, state })
+  const restored = box.client('replacement', { root, state })
+  const packet = await restored.request('resume', { project_id: fork.project_id, task_id: task.task_id })
+  assert.ok(packet.knowledge.lineage.checkpoint_id)
+  assert.notEqual(packet.knowledge.lineage.origin_project_id, fork.project_id)
+  assert.equal(packet.knowledge.lineage.backup, saved.manifest)
+  assert.equal(packet.knowledge.pages.length, 13)
+  assert.ok(packet.knowledge.stale.length >= 13)
+  assert.equal(packet.knowledge.counts.stale, 13)
+  assert.ok(packet.readiness.risks.includes('KNOWLEDGE_STALE'))
 })

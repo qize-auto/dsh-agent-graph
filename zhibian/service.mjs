@@ -51,7 +51,7 @@ import { claim, createTask, ensureWriter, transfer, updateTask, version } from '
 import { assign, teamChange, review, expireReviews } from './cooperation.mjs'
 import { checkpoint, recoverView, restoreOperation } from './archive.mjs'
 import { appendRefusal, refusals } from './refusals.mjs'
-import { knowledgeQuery, knowledgeMutate, runKnowledgeLint } from './wiki.mjs'
+import { knowledgeQuery, knowledgeMutate, runKnowledgeLint, compileProjectKnowledge } from './wiki.mjs'
 
 const pure = new Set(['resume', 'read', 'locate', 'impact', 'gate', 'omissions'])
 export function isQuery(tool, a) {
@@ -717,6 +717,7 @@ export function createService(settings) {
         claims: () => Object.values(s.claims || {}),
         sources: () => Object.values(s.sources || {}),
         lint_findings: () => s.lint_findings || [],
+        knowledge_lineage: () => (s.knowledge_lineage ? [s.knowledge_lineage] : []),
       }
       ensure(Object.hasOwn(lists, section), 'INVALID_INPUT', '未知章节')
       let list = lists[section]()
@@ -938,6 +939,10 @@ export function createService(settings) {
     if (tool === 'knowledge') {
       ensure(t, 'UNKNOWN_TASK', '知识写入需要明确任务')
       ensure(a.action === 'propose' || a.basis === basis, 'STALE_REVISION', '知识写入依据已变化')
+      if (a.action === 'compile') {
+        const summary = describe(snap, g, s, t)
+        return compileProjectKnowledge(s, summary.project, summary.sources, g, env)
+      }
       return knowledgeMutate(s, a.action, { ...a, task_id: t.task_id }, env, g)
     }
     if (tool === 'knowledge_lint') return runKnowledgeLint(s)

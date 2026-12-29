@@ -271,6 +271,26 @@ function fork(s, dir, settings, data) {
         q.root = root
         q.identity = snap.identity
         q.archive = { mode: 'local', sealed_seq: 0 }
+        q.knowledge_lineage = {
+          origin_project_id: q.origin.project_id,
+          origin_workspace_id: q.origin.workspace_id,
+          checkpoint_id,
+          backup: data.manifest,
+          original_knowledge_rev: q.knowledge_rev || 0,
+          restored_snapshot_id: snap.snapshot_id,
+          restored_at: utc(),
+        }
+        for (const claim of Object.values(q.claims || {})) {
+          if (['current', 'unverified'].includes(claim.status)) {
+            claim.status = 'stale'
+            claim.invalidated_by = 'offline recovery'
+            claim.invalidated_at = utc()
+          }
+        }
+        for (const item of Object.values(q.knowledge_pages || {}))
+          if (!['archived', 'contradicted'].includes(item.status)) item.status = 'stale'
+        q.knowledge_seq = (q.knowledge_seq || 0) + 1
+        q.knowledge_rev = q.knowledge_seq
         for (const t of Object.values(q.tasks)) {
           t.epoch = ++q.nextEpoch
           t.until = 0

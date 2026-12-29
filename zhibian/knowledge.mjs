@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { facts } from './intelligence.mjs'
+import { knowledgeSummary } from './wiki.mjs'
 import { distinct, digest, safeLabel, id, ensure, page } from './common.mjs'
 
 export function describe(snap, graph, state, t) {
@@ -277,6 +278,7 @@ export function resumePacket(env, state, task, snap, g, result) {
       'authority_lookup',
       'risk_scope',
       'proof_binding',
+      'knowledge_layer',
     ],
     profile,
     view_id: digest([seq, graphBasis, scope, env.actor]),
@@ -299,6 +301,7 @@ export function resumePacket(env, state, task, snap, g, result) {
       lease_epoch: task?.epoch || 0,
     },
     project,
+    knowledge: knowledgeSummary(state),
     instructions: instructions.map(({ rev: _rev, ...q }) => q),
     work: {
       goal: task?.goal || '调查当前项目',

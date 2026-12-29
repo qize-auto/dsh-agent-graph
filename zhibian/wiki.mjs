@@ -1,4 +1,4 @@
-import { distinct, ensure, id, page, projectPath, required, utc } from './common.mjs'
+import { distinct, digest, ensure, id, page, projectPath, required, utc } from './common.mjs'
 
 const active = (x) => x && !['superseded', 'rejected', 'archived'].includes(x.status)
 
@@ -233,4 +233,115 @@ export function runKnowledgeLint(state) {
   state.lint_findings = lint(state)
   state.last_lint = { at: utc(), count: state.lint_findings.length }
   return { count: state.lint_findings.length, findings: state.lint_findings }
+}
+
+export function knowledgeSummary(state) {
+  const pages = Object.values(state.knowledge_pages || {}).map((x) => ({
+    page_id: x.page_id,
+    topic: x.topic,
+    title: x.title,
+    status: x.status,
+    revision: x.revision || 1,
+    snapshot_id: x.snapshot_id || null,
+    claim_ids: x.claim_ids || [],
+  }))
+  const claims = Object.values(state.claims || {})
+  const stale = claims.filter((x) => x.status === 'stale').map((x) => x.claim_id)
+  const contradicted = claims.filter((x) => x.status === 'contradicted').map((x) => x.claim_id)
+  const lint_blockers = (state.lint_findings || [])
+    .filter((x) => x.status === 'open' && ['block', 'error'].includes(x.severity))
+    .map((x) => x.finding_id)
+  const source_gaps = (state.lint_findings || [])
+    .filter((x) => x.status === 'open' && ['missing_source', 'broken_source', 'stale_source'].includes(x.kind))
+    .map((x) => x.finding_id)
+  return {
+    revision: state.knowledge_rev || 0,
+    lineage: state.knowledge_lineage || null,
+    pages,
+    stale,
+    contradicted,
+    lint_blockers,
+    source_gaps,
+    counts: {
+      pages: pages.length,
+      claims: claims.length,
+      stale: stale.length,
+      contradicted: contradicted.length,
+      lint_blockers: lint_blockers.length,
+      source_gaps: source_gaps.length,
+    },
+  }
+}
+
+export function compileProjectKnowledge(state, project, sources, graph, env) {
+  state.sources ??= {}
+  state.knowledge_pages ??= {}
+  state.claims ??= {}
+  state.knowledge_seq = (state.knowledge_seq || 0) + 1
+  state.knowledge_rev = state.knowledge_seq
+  const sourceIds = new Map()
+  for (const source of sources) {
+    const existing = Object.values(state.sources).find(
+      (x) => x.locator === source.locator && x.content_hash === source.version && x.status === 'current'
+    )
+    const sourceId = existing?.source_id || id('source')
+    if (!existing)
+      state.sources[sourceId] = {
+        source_id: sourceId,
+        kind: source.kind,
+        locator: source.locator,
+        content_hash: source.version,
+        snapshot_id: graph.snapshot_id,
+        status: 'current',
+        scope: source.scope,
+        completeness: 'complete',
+        created_by: env.actor,
+        created_at: utc(),
+        event_seq: state.seq,
+      }
+    sourceIds.set(source.id, sourceId)
+  }
+  const compiled = []
+  for (const chapter of project.chapters) {
+    const pageId = 'page-' + digest([state.project_id, chapter.id]).slice(0, 24)
+    const refs = distinct(chapter.source_ids.map((x) => sourceIds.get(x)).filter(Boolean))
+    const oldPage = state.knowledge_pages[pageId]
+    const oldClaim = oldPage?.claim_ids?.map((x) => state.claims[x]).find((x) => x?.status === 'current')
+    if (oldClaim && oldClaim.text === chapter.summary && digest(refs) === digest(oldClaim.source_refs || [])) {
+      compiled.push(oldPage)
+      continue
+    }
+    if (oldClaim) {
+      oldClaim.status = 'superseded'
+      oldClaim.superseded_at = utc()
+    }
+    const claimId = id('claim')
+    state.claims[claimId] = {
+      claim_id: claimId,
+      page_id: pageId,
+      topic: chapter.topic,
+      text: chapter.summary,
+      status: chapter.state === 'unknown' ? 'unverified' : 'current',
+      source_refs: refs,
+      created_by: env.actor,
+      model: env.model || null,
+      snapshot_id: graph.snapshot_id,
+      event_seq: state.seq,
+    }
+    const pageItem = {
+      page_id: pageId,
+      topic: chapter.topic,
+      title: chapter.topic,
+      claim_ids: [...(oldPage?.claim_ids || []), claimId],
+      status: chapter.state === 'unknown' ? 'unverified' : 'current',
+      revision: (oldPage?.revision || 0) + 1,
+      snapshot_id: graph.snapshot_id,
+      updated_at: utc(),
+      updated_by: env.actor,
+      generated: true,
+    }
+    state.knowledge_pages[pageId] = pageItem
+    compiled.push(pageItem)
+  }
+  return { compiled: compiled.length, revision: state.knowledge_rev, pages: compiled.map((x) => x.page_id) }
 }

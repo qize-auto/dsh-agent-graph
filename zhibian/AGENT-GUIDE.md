@@ -66,11 +66,13 @@
 ### 4.1 项目知识层
 
 1. 用 `source/register` 登记实际读取的文件来源。返回的 `source_id` 绑定文件摘要和当前工程快照。
-2. 用 `knowledge/propose` 生成候选知识，必须提供 `topic`、`text` 和一个或多个 `source_ids`。候选不会自动成为当前结论。
-3. 核对来源仍为 `current` 后，用当前任务版本和 `basis` 调用 `knowledge/commit`。提交会保留来源、Agent、模型、快照和事件序号。
-4. 来源发生变化时使用 `source/invalidate`。引用它的知识声明会进入 `stale`，相关 `gate` 会显示 `KNOWLEDGE_STALE`。
-5. 同一主题出现互斥当前结论时，两个声明和冲突记录都会保留。用 `knowledge_lint/run` 查看 `contradiction`、`stale_source`、`broken_source`、`missing_source` 和 `orphan_page`。
-6. 知识页是带来源的编译结果，不能替代原始文件、证据、任务门禁或不可修改事件历史。
+2. 用 `knowledge/compile` 从当前 13 个项目章节生成带来源的知识页。它使用当前工程快照，不会读取未登记的外部材料。
+3. 用 `knowledge/propose` 生成候选知识，必须提供 `topic`、`text` 和一个或多个 `source_ids`。候选不会自动成为当前结论。
+4. 核对来源仍为 `current` 后，用当前任务版本和 `basis` 调用 `knowledge/commit`。提交会保留来源、Agent、模型、快照和事件序号。
+5. 来源发生变化时使用 `source/invalidate`。引用它的知识声明会进入 `stale`，相关 `gate` 会显示 `KNOWLEDGE_STALE`。
+6. 同一主题出现互斥当前结论时，两个声明和冲突记录都会保留。用 `knowledge_lint/run` 查看 `contradiction`、`stale_source`、`broken_source`、`missing_source` 和 `orphan_page`。
+7. `resume` 会显示知识 revision、页面索引、过期声明、冲突和来源缺口。离线 fork 后，读取 `knowledge.lineage`，恢复继承的页面必须重新核对。
+8. 知识页是带来源的编译结果，不能替代原始文件、证据、任务门禁或不可修改事件历史。
 
 **长链、删除和同名复用**
 

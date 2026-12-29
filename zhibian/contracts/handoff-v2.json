@@ -243,6 +243,49 @@
       ],
       "additionalProperties": false
     },
+    "knowledge": {
+      "type": "object",
+      "properties": {
+        "revision": { "type": "integer", "minimum": 0 },
+        "lineage": { "type": ["object", "null"] },
+        "pages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "page_id": { "type": "string", "minLength": 1 },
+              "topic": { "type": "string", "minLength": 1 },
+              "title": { "type": "string", "minLength": 1 },
+              "status": { "type": "string", "minLength": 1 },
+              "revision": { "type": "integer", "minimum": 1 },
+              "snapshot_id": { "type": ["string", "null"], "minLength": 1 },
+              "claim_ids": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
+            },
+            "required": ["page_id", "topic", "title", "status", "revision", "snapshot_id", "claim_ids"],
+            "additionalProperties": false
+          }
+        },
+        "stale": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "contradicted": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "lint_blockers": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "source_gaps": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "counts": {
+          "type": "object",
+          "properties": {
+            "pages": { "type": "integer", "minimum": 0 },
+            "claims": { "type": "integer", "minimum": 0 },
+            "stale": { "type": "integer", "minimum": 0 },
+            "contradicted": { "type": "integer", "minimum": 0 },
+            "lint_blockers": { "type": "integer", "minimum": 0 },
+            "source_gaps": { "type": "integer", "minimum": 0 }
+          },
+          "required": ["pages", "claims", "stale", "contradicted", "lint_blockers", "source_gaps"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["revision", "lineage", "pages", "stale", "contradicted", "lint_blockers", "source_gaps", "counts"],
+      "additionalProperties": false
+    },
     "instructions": {
       "type": "array",
       "items": {
@@ -1895,6 +1938,7 @@
     "identity",
     "versions",
     "project",
+    "knowledge",
     "instructions",
     "work",
     "changes",
