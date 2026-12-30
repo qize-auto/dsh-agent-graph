@@ -59,7 +59,7 @@ npm.cmd run zhibian -- doctor
 npm.cmd run test:zhibian
 ```
 
-保留原 DSH 插件和 `scripts/review.mjs` 工作流。新版为按需启用的独立入口。出现错误通过、重复落盘、丢失确认或项目串写时，停用对应写入入口，保留现场与外置库并核验备份。切换回原插件前分别保管两套记录。
+独立 MCP 入口。出现错误通过、重复落盘、丢失确认或项目串写时，停用对应写入入口，保留现场与外置库并核验备份。
 
 - [Agent 调用与交接协议](AGENT-GUIDE.md)
 - [权限、存储、恢复与排错](OPERATIONS.md)

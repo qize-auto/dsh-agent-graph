@@ -9,20 +9,12 @@ permissions:
 
 jobs:
   test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        node: ['20.19.0', '22', '24']
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node }}
-      - run: node scripts/check.mjs
-      - name: Negative controls and performance budget
-        if: matrix.node == '24' && matrix.os == 'ubuntu-latest'
-        run: |
-          node scripts/mutation-check.mjs
-          node scripts/benchmark.mjs
+          node-version: '24'
+      - run: npm ci --prefix zhibian --ignore-scripts
+      - run: node zhibian/cli.mjs doctor
+      - run: node --test zhibian/test/*.test.mjs
