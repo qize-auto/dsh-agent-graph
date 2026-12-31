@@ -18,6 +18,20 @@ const parseJson = (file, raw) => {
 }
 const sourcePos = (source, node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1
 const isString = (n) => n && (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n))
+function normalizeRoute(raw) {
+  if (!raw || typeof raw !== 'string') return ''
+  let u = raw.split(/[?#]/)[0].trim()
+  const httpMatch = /^https?:\/\/[^/]+(\/.*)$/i.exec(u)
+  if (httpMatch) u = httpMatch[1]
+  if (!u.startsWith('/')) return ''
+  u = u
+    .replace(/\/+/g, '/')
+    .replace(/\{[^/}]+\}/g, '{*}')
+    .replace(/<[^/>]+>/g, '{*}')
+    .replace(/:([A-Za-z_][A-Za-z0-9_]*)(?=\/|$)/g, '{*}')
+  if (u.length > 1 && u.endsWith('/')) u = u.slice(0, -1)
+  return u
+}
 
 function hasLocalRequire(call) {
   for (let parent = call.parent; parent; parent = parent.parent) {
@@ -126,9 +140,10 @@ function jsRecord(f) {
         else rec.refs.push([line(), 'dynamic', 'import'])
       } else if (/^[a-zA-Z_$][\w.$]{0,114}$/.test(token)) {
         rec.uses.push([line(), token])
-        const route = /^(?:app|api|router|server|fastify)\.(get|head|post|put|patch|delete|options|all)$/i.exec(
-          token
-        )
+        const route =
+          /(?:^|\.)(?:[a-z0-9_]*router|app|api|server|fastify|hono)\.(get|head|post|put|patch|delete|options|all)$/i.exec(
+            token
+          )
         if (
           route &&
           isString(n.arguments[0]) &&
@@ -142,6 +157,22 @@ function jsRecord(f) {
       }
     }
     if (isString(n) && n.text.length < 256 && /[./]/.test(n.text)) rec.refs.push([line(), 'literal', n.text])
+    if (ts.isTemplateExpression(n)) {
+      const parts = [n.head.text]
+      for (const span of n.templateSpans) parts.push('{*}', span.literal.text)
+      const joined = parts.join('')
+      if (joined.length < 256 && joined.includes('/')) {
+        const httpMatch = /^https?:\/\/[^/]+(\/.*)$/i.exec(joined)
+        const candidate = httpMatch
+          ? httpMatch[1]
+          : joined.startsWith('/')
+            ? joined
+            : joined.startsWith('{*}/')
+              ? joined.slice(3)
+              : ''
+        if (candidate.length > 1) rec.refs.push([line(), 'literal', candidate])
+      }
+    }
     if (
       ts.isFunctionDeclaration(n) ||
       ts.isClassDeclaration(n) ||
@@ -513,6 +544,7 @@ export function parseFiles(files, options, gaps) {
     symbols = [],
     seen = new Set(),
     routes = new Map(),
+    routesByNorm = new Map(),
     external = new Map(),
     configDeps = new Set()
   function add(from, to, type, line = 1, reason = '', hard = true, names = [], binding) {
@@ -543,8 +575,14 @@ export function parseFiles(files, options, gaps) {
       if (name && name.length < 120) symbols.push({ path: rel, line, name, type, end })
     for (const [line, name] of r.tests || []) if (name) symbols.push({ path: rel, line, name, type: 'test' })
     for (const [line, method, url, fn] of r.routes || []) {
+      const entry = { path: rel, line, method, fn, url }
       if (!routes.has(url)) routes.set(url, [])
-      routes.get(url).push({ path: rel, line, method, fn })
+      routes.get(url).push(entry)
+      const norm = normalizeRoute(url)
+      if (norm.length > 1) {
+        if (!routesByNorm.has(norm)) routesByNorm.set(norm, [])
+        routesByNorm.get(norm).push(entry)
+      }
       symbols.push({ path: rel, line, name: method + ' ' + url, type: 'route' })
     }
     for (const item of r.imports) {
@@ -616,8 +654,11 @@ export function parseFiles(files, options, gaps) {
         continue
       }
       const resource = raw.split('?')[0]
-      for (const route of routes.get(resource) || [])
-        add(rel, route.path, 'route', line, route.method + ' ' + resource, false)
+      const directRoutes = routes.get(resource) || []
+      const norm = normalizeRoute(raw)
+      const matchedRoutes = directRoutes.length ? directRoutes : norm.length > 1 ? routesByNorm.get(norm) || [] : []
+      for (const route of matchedRoutes)
+        add(rel, route.path, 'route', line, route.method + ' ' + (route.url || resource), false)
       const candidate = byName.get(posix.basename(resource))
       if (candidate?.length === 1 && !JS.test(resource) && !PY.test(resource)) {
         add(rel, candidate[0], 'resource', line, resource, false)
@@ -681,7 +722,7 @@ export function parseFiles(files, options, gaps) {
     }
   }
   analyzeLanguages(files, options, add, issue, symbols)
-  // Auto-infer cross-language schema/DTO contracts between Python models/routes and TypeScript interfaces/types.
+  // Auto-infer cross-language schema/DTO contracts between backend models/routes (Python/Go/Java/C#/Rust) and TypeScript types.
   {
     const genericTypes = new Set([
       'Config',
@@ -701,42 +742,58 @@ export function parseFiles(files, options, gaps) {
       'Payload',
     ])
     const tsTypesByName = new Map()
-    const pyClassesByName = new Map()
+    const backendTypesByName = new Map()
+    const addType = (map, name, file) => {
+      if (genericTypes.has(name)) return
+      if (!map.has(name)) map.set(name, new Set())
+      map.get(name).add(file)
+    }
+    const backendTestPath = /(^|\/)(?:test_[^/]+\.py|[^/]+_test\.(?:py|go)|[^/]*Test\.(?:java|cs))$/i
     for (const f of files) {
       if (f.scope !== 'text' || f.size > 1_048_576) continue
       if (/\.(?:ts|tsx)$/i.test(f.rel)) {
-        for (const m of f.content.matchAll(/\bexport\s+(?:interface|type)\s+([A-Z][A-Za-z0-9_]{3,})\b/g)) {
-          const name = m[1]
-          if (genericTypes.has(name)) continue
-          if (!tsTypesByName.has(name)) tsTypesByName.set(name, new Set())
-          tsTypesByName.get(name).add(f.rel)
+        for (const m of f.content.matchAll(/\bexport\s+(?:interface|type|enum|class)\s+([A-Z][A-Za-z0-9_]{3,})\b/g)) {
+          addType(tsTypesByName, m[1], f.rel)
         }
-      } else if (PY.test(f.rel) && !/(^|\/)test_[^/]+\.py$|_test\.py$/i.test(f.rel)) {
-        for (const m of f.content.matchAll(/^\s*class\s+([A-Z][A-Za-z0-9_]{3,})\s*\(/gm)) {
-          const name = m[1]
-          if (genericTypes.has(name)) continue
-          if (!pyClassesByName.has(name)) pyClassesByName.set(name, new Set())
-          pyClassesByName.get(name).add(f.rel)
+      } else if (PY.test(f.rel) && !backendTestPath.test(f.rel)) {
+        for (const m of f.content.matchAll(/^\s*class\s+([A-Z][A-Za-z0-9_]{3,})\s*(?:\(|:)/gm)) {
+          addType(backendTypesByName, m[1], f.rel)
         }
       }
+    }
+    const multiLangTypeKinds = new Set([
+      'type_spec',
+      'struct_item',
+      'enum_item',
+      'class_declaration',
+      'interface_declaration',
+      'record_declaration',
+      'struct_declaration',
+      'enum_declaration',
+    ])
+    for (const sym of symbols) {
+      if (!multiLangTypeKinds.has(sym.type)) continue
+      if (JS.test(sym.path) || PY.test(sym.path) || backendTestPath.test(sym.path)) continue
+      if (/^[A-Z][A-Za-z0-9_]{3,}$/.test(sym.name)) addType(backendTypesByName, sym.name, sym.path)
     }
     for (const [name, tsFiles] of tsTypesByName) {
-      const pyFiles = pyClassesByName.get(name)
-      if (!pyFiles) continue
+      const backendFiles = backendTypesByName.get(name)
+      if (!backendFiles) continue
       for (const tsFile of tsFiles) {
-        for (const pyFile of pyFiles) {
-          add(tsFile, pyFile, 'contract', 1, 'auto_schema:' + name, false, [name])
+        for (const backendFile of backendFiles) {
+          add(tsFile, backendFile, 'contract', 1, 'auto_schema:' + name, false, [name])
         }
       }
     }
-    // Bridge route-calling TS files (e.g. api.ts) to imported TS type definition files (e.g. types.ts)
+    // Bridge route-calling TS files (e.g. api.ts) to imported TS type/model/schema/dto files (including types/*.ts)
     const routeEdgesByCaller = new Map()
     const tsTypeImportsByCaller = new Map()
+    const tsTypeFile = /(?:^|\/)(?:types?|models?|schemas?|contracts?|dtos?|interfaces?)(?:\/[^/]+)?\.(?:ts|tsx)$/i
     for (const e of edges) {
       if (e.type === 'route') {
         if (!routeEdgesByCaller.has(e.from)) routeEdgesByCaller.set(e.from, [])
         routeEdgesByCaller.get(e.from).push(e)
-      } else if (e.type === 'imports' && /\.(?:ts|tsx)$/i.test(e.from) && /types?\.(?:ts|tsx)$/i.test(e.to)) {
+      } else if (e.type === 'imports' && /\.(?:ts|tsx)$/i.test(e.from) && tsTypeFile.test(e.to)) {
         if (!tsTypeImportsByCaller.has(e.from)) tsTypeImportsByCaller.set(e.from, [])
         tsTypeImportsByCaller.get(e.from).push(e)
       }

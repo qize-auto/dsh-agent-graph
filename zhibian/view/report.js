@@ -85,6 +85,12 @@ const names = {
   assign: '分工',
   integrate: '组合预演',
 }
+const blindSpotLabel = {
+  dynamic_import: '动态导入',
+  runtime_reflection: '动态反射/执行',
+  async_messaging: '异步事件/广播',
+  sql_schema: 'SQL 表结构 DDL',
+}
 const tabs = ['接手概览', '影响路径', '核查队列', '工程全景', '历史记录']
 const nav = document.getElementById('nav')
 const available = new Set(data.paths)
@@ -305,7 +311,8 @@ function overview() {
       ['跨端路由/契约', data.roi.cross_lang_contracts],
       ['硬拦截次数', data.roi.rejections_blocked],
       ['已核实证据', data.roi.verified_evidence],
-      ['自动重开次数', data.roi.reopened_obligations]
+      ['自动重开次数', data.roi.reopened_obligations],
+      ['运行时盲区文件', data.roi.runtime_blind_spot_files ?? 0]
     )
   }
   for (const [key, num] of metricItems) {
@@ -332,7 +339,7 @@ function overview() {
     list(
       p,
       '可见任务',
-      data.tasks.map((x) => x.goal + ' · ' + (x.owner || '待领取'))
+      data.tasks.map((x) => x.goal + ' · ' + (x.owner || '待领取') + (x.expired ? '（租约已过期）' : ''))
     )
     list(p, '入口与依赖', data.project.chains)
   }
@@ -453,11 +460,11 @@ function explore() {
   update()
 }
 function queue() {
-  heading('核查队列', '必要检查、推断提示和覆盖缺口分别列出。提示由人判断是否跟进。', true)
+  heading('核查队列', '必要检查、推断提示、覆盖缺口与运行时盲区分别列出。提示与盲区由人结合运行测试核验。', true)
   const p = panel(screen, '当前待办')
   const bar = box(p, 'tools')
-  const scope = select(bar, ['全部待办', '必要检查', '推断提示', '覆盖缺口', '问题与风险'], '类别')
-  const q = filter(bar, '筛选文件、原因或风险')
+  const scope = select(bar, ['全部待办', '必要检查', '推断提示', '覆盖缺口', '问题与风险', '运行时盲区'], '类别')
+  const q = filter(bar, '筛选文件、原因、风险或盲区')
   const summary = text(p, 'div', '', 'subtitle')
   const list = box(p)
   const render = () => {
@@ -481,9 +488,27 @@ function queue() {
         text(item, 'p', x.severity + ' · ' + x.owner)
       }
     }
+    if (scope.value === '5') {
+      rows = data.runtime_blind_spots || []
+      row = (el, x) => {
+        const item = box(el, 'item'),
+          r = box(item, 'row')
+        pathButton(r, x.path)
+        text(r, 'span', blindSpotLabel[x.kind] || x.kind, 'tag inferred')
+        text(item, 'p', x.advice || '')
+        text(
+          item,
+          'div',
+          (x.match || x.kind) + (x.line ? ' · 第 ' + x.line + ' 行' : ''),
+          'fine'
+        )
+      }
+    }
     if (q.value)
       rows = rows.filter((x) =>
-        (JSON.stringify(x) + (claims[x.claim] || '')).toLowerCase().includes(q.value.toLowerCase())
+        (JSON.stringify(x) + (claims[x.claim] || '') + (blindSpotLabel[x.kind] || ''))
+          .toLowerCase()
+          .includes(q.value.toLowerCase())
       )
     summary.textContent = '共 ' + rows.length + ' 项'
     pageList(list, rows, row)

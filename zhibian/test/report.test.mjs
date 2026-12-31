@@ -49,3 +49,30 @@ test('task and project decisions, path counts, history and active obligations sh
   assert.ok(fs.readFileSync(file, 'utf8').includes('reconcile totals'))
   assert.ok(fs.readFileSync(file, 'utf8').includes('check all linked customers'))
 })
+test('offline report exports runtime blind spots safely without leaking source code or restricted files', (t) => {
+  const { dir, root, state } = sandbox(t, {
+    'src/socket.js': 'export function open(u){ const secretLine = 42; return new WebSocket(u) }\n',
+    'src/secret_eval.js': 'const token = "example_secret_value"; eval("secret_payload_never_show")\n',
+  })
+  const file = path.join(dir, 'blindspots.html')
+  const r = report(root, state, file)
+  assert.equal(r.status, 0, r.stdout)
+  const html = fs.readFileSync(file, 'utf8')
+  const dataMatch = /<script id="data" type="application\/json"[^>]*>([\s\S]*?)<\/script>/.exec(html)
+  assert.ok(dataMatch)
+  const parsed = JSON.parse(dataMatch[1])
+  assert.ok(html.includes('运行时盲区'))
+  assert.ok(
+    parsed.runtime_blind_spots.some(
+      (x) => x.path === 'src/socket.js' && x.kind === 'async_messaging' && x.line === 1 && x.match === 'WebSocket'
+    )
+  )
+  assert.equal(
+    parsed.runtime_blind_spots.some((x) => x.path === 'src/secret_eval.js'),
+    false
+  )
+  assert.equal(parsed.roi.runtime_blind_spot_files, 1)
+  assert.ok(!html.includes('secretLine'))
+  assert.ok(!html.includes('example_secret_value'))
+  assert.ok(!html.includes('secret_payload_never_show'))
+})

@@ -36,7 +36,7 @@ import { inventory, scan, stableScan, rootIdentity } from './snapshot.mjs'
 import { searchProject } from './retrieval.mjs'
 import { facts, modules, entrypoints, testCases, flow } from './intelligence.mjs'
 import { checkPacket } from './packet-check.mjs'
-import { analyze, impact, changes } from './analysis.mjs'
+import { analyze, detectRuntimeBlindSpots, impact, changes } from './analysis.mjs'
 import {
   decisionBasis,
   appendDelta,
@@ -160,6 +160,22 @@ function initConfig(settings) {
     'BAD_POLICY',
     '词典需使用有限的同义词列表'
   )
+  const focusStopwords = policy.focusStopwords || []
+  ensure(
+    Array.isArray(focusStopwords) &&
+      focusStopwords.length <= 200 &&
+      focusStopwords.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 64),
+    'BAD_POLICY',
+    'focusStopwords 需为不超过 200 项的短词数组'
+  )
+  const sharedAppendDocs = policy.sharedAppendDocs || []
+  ensure(
+    Array.isArray(sharedAppendDocs) &&
+      sharedAppendDocs.length <= 100 &&
+      sharedAppendDocs.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 160),
+    'BAD_POLICY',
+    'sharedAppendDocs 需为不超过 100 项的路径或文件名模式数组'
+  )
   const env = {
     ...settings,
     root,
@@ -170,6 +186,8 @@ function initConfig(settings) {
     boundaries: boundaries(settings, policy, root, state),
     gitCommon: gitCommon ? canonicalPath(gitCommon) : null,
     terminology,
+    focusStopwords,
+    sharedAppendDocs,
     assertions: validateAssertions(policy.assertions || []),
     actor: identity,
     run: id('run'),
@@ -645,14 +663,45 @@ export function createService(settings) {
       }
     }
     if (tool === 'impact' || tool === 'plan') {
+      const compactImpact = tool === 'impact' && Boolean(a.compact)
       const result = impact(g, (a.paths || []).map(projectPath), {
         symbol: a.symbol,
         priority: a.priority,
-        focus: a.focus,
+        focus: compactImpact ? (a.focus ?? true) : a.focus,
+        focusStopwords: env.focusStopwords,
         target: a.target,
         offset: a.offset,
         limit: a.limit,
       })
+      if (compactImpact) {
+        const sections = pageSections(result, ['tests', 'coverage', 'upstream'], a)
+        return {
+          roots: result.roots,
+          compact: true,
+          focused: result.focused || [],
+          hubs: result.hubs || [],
+          runtime_blind_spots: result.runtime_blind_spots || [],
+          counts: {
+            downstream: result.downstream.length,
+            focused: (result.focused || []).length,
+            hubs: (result.hubs || []).length,
+            tests: result.tests.length,
+            coverage: result.coverage.length,
+            upstream: result.upstream.length,
+            runtime_blind_spots: (result.runtime_blind_spots || []).length,
+          },
+          tests: sections.tests,
+          coverage: sections.coverage,
+          upstream: sections.upstream,
+          trace: result.trace,
+          incomplete: result.incomplete,
+          snapshot_id: result.snapshot_id,
+          pages: sections.pages,
+          view: version,
+          verification_mode: 'preview',
+          basis_id: decisionBasis(s, g, t),
+        }
+      }
       const { items, ...info } = page(result.downstream, a.offset, a.limit || 500)
       const sections = pageSections(result, ['tests', 'coverage', 'upstream', 'reading_order'], a)
       return {
@@ -1203,6 +1252,7 @@ export function createService(settings) {
       const edges = g.edges.filter((e) => available.has(e.from) && available.has(e.to))
       const history = l ? l.history({ after: Math.max(0, s.seq - 200), limit: 200 }).items : []
       const refusalInfo = l ? refusals(l.db, { limit: 500 }) : null
+      const runtime_blind_spots = detectRuntimeBlindSpots(g, paths)
       const roi = {
         events_recorded: s.seq || 0,
         changesets_recorded: (s.changesets || []).length,
@@ -1212,7 +1262,7 @@ export function createService(settings) {
         ).length,
         reopened_obligations: Object.values(s.obligations || {}).filter((o) => (o.generation || 1) > 1).length,
         rejections_blocked: refusalInfo?.total ?? refusalInfo?.items?.length ?? 0,
-        runtime_blind_spot_files: Object.values(g.nodes).filter((n) => n.runtime_signals?.length).length,
+        runtime_blind_spot_files: distinct(runtime_blind_spots.map((x) => x.path)).length,
       }
       const requirements = Object.values(s.obligations).filter(
         (r) => (!t || r.task === t.task_id || r.task === s.project_id) && r.state !== 'closed'
@@ -1224,6 +1274,7 @@ export function createService(settings) {
         snapshot_id: g.snapshot_id,
         seq: s.seq,
         roi,
+        runtime_blind_spots,
         project: summary.project,
         sources: summary.sources,
         inventory: inventory(snap),
@@ -1245,6 +1296,7 @@ export function createService(settings) {
           goal: x.goal,
           owner: x.owner,
           status: x.status,
+          expired: Boolean(x.status === 'active' && x.until && x.until <= Date.now()),
         })),
         paths,
         edges: edges.map((x) => [x.to, x.from, x.provenance === 'inferred' ? 0 : 1, x.line, x.type]),

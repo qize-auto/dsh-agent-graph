@@ -102,7 +102,7 @@ export function createTask(s, input, env, g) {
     ensure(s.teams[input.team_id]?.members.includes(env.actor), 'ACCESS_DENIED', '未加入此团队')
     task.team_id = input.team_id
   }
-  if (task.scope.length || task.resources.length) checkScope(s, task, task.scope)
+  if (task.scope.length || task.resources.length) checkScope(s, task, task.scope, env)
   allocate(s, task, env.actor, env)
   installRequirements(s, task, task.criteria)
   return { ...version(task), goal: title }
@@ -204,15 +204,36 @@ export function updateTask(s, t, a, env, gate, graph) {
   return { ...version(t), disposition: t.disposition || null }
 }
 
-const sharedAppendDocs = /(?:^|\/)(?:work_log|changelog|history|release_notes|patrol_[^/]+)\.md$/i
-export const isSharedAppendDoc = (p) => sharedAppendDocs.test(String(p || '').replaceAll('\\', '/'))
+const sharedAppendDocs = /(?:^|\/)(?:work_log|changelog|history|release_notes)\.md$/i
+export const isSharedAppendDoc = (p, extraPatterns = []) => {
+  const norm = String(p || '').replaceAll('\\', '/')
+  if (sharedAppendDocs.test(norm)) return true
+  if (!extraPatterns?.length) return false
+  const lower = norm.toLowerCase()
+  const base = lower.split('/').at(-1) || ''
+  for (const pat of extraPatterns) {
+    const rule = String(pat || '').replaceAll('\\', '/').toLowerCase()
+    if (!rule) continue
+    if (rule.includes('/')) {
+      if (matches(rule, lower)) return true
+    } else if (rule.includes('*')) {
+      const prefix = rule.slice(0, rule.indexOf('*'))
+      const suffix = rule.slice(rule.lastIndexOf('*') + 1)
+      if (base.startsWith(prefix) && base.endsWith(suffix) && base.length >= prefix.length + suffix.length) return true
+    } else if (base === rule || lower === rule) {
+      return true
+    }
+  }
+  return false
+}
 
 function overlaps(a, b) {
   const normalize = (x) =>
     process.platform === 'win32' ? x.normalize('NFC').toLowerCase() : x.normalize('NFC')
   return matches(normalize(a), normalize(b)) || matches(normalize(b), normalize(a))
 }
-export function checkScope(s, t, paths) {
+export function checkScope(s, t, paths, env = null) {
+  const extraShared = env?.sharedAppendDocs || []
   for (const k of paths) ensure(!t.protected.some((p) => overlaps(p, k)), 'PROTECTED_WRITE', '命中受保护的资源')
   for (const other of Object.values(s.tasks)) {
     if (other.task_id === t.task_id || (!active(other) && !other.offer && !other.reserved)) continue
@@ -221,7 +242,9 @@ export function checkScope(s, t, paths) {
       [t.resources || [], other.resources || [], false],
     ]) {
       const hit = wanted.find(
-        (p) => !(allowShared && isSharedAppendDoc(p)) && held.some((k) => !(allowShared && isSharedAppendDoc(k)) && overlaps(p, k))
+        (p) =>
+          !(allowShared && isSharedAppendDoc(p, extraShared)) &&
+          held.some((k) => !(allowShared && isSharedAppendDoc(k, extraShared)) && overlaps(p, k))
       )
       ensure(!hit, 'WRITE_CONFLICT', '其他任务已持有重叠资源', { task: other.task_id, resource: hit })
     }
@@ -247,7 +270,7 @@ export function claim(s, t, a, env, view) {
     ensure(['cancelled', 'done'].includes(t.status), 'NOT_READY', '仅已结束工作单可重开')
     ensure(t.owner === env.actor || env.admin, 'ACCESS_DENIED', '仅原持有人或协调者可重开')
     ensure(!t.team_id || s.teams[t.team_id].members.includes(env.actor), 'ACCESS_DENIED', '团队资格已失效')
-    checkScope(s, t, t.scope)
+    checkScope(s, t, t.scope, env)
     t.notes.push(required(a.reason, 'reason'))
     allocate(s, t, env.actor, env)
     t.ack = []
@@ -274,7 +297,7 @@ export function claim(s, t, a, env, view) {
       'CONTEXT_UNREAD',
       '请先核对失联前后的约束、风险与变化'
     )
-    checkScope(s, t, t.scope)
+    checkScope(s, t, t.scope, env)
     h.status = 'expired'
     h.closed_at = utc()
     h.reason = required(a.reason, 'reason')
@@ -288,7 +311,7 @@ export function claim(s, t, a, env, view) {
     ensure(t.status !== 'cancelled' && t.status !== 'done', 'NOT_READY', '任务已结束')
     ensure(!t.assigned || t.assigned === env.actor || env.admin, 'ACCESS_DENIED', '非指定接手人')
     ensure(!t.team_id || s.teams[t.team_id].members.includes(env.actor), 'ACCESS_DENIED', '请由团队成员接管')
-    checkScope(s, t, t.scope)
+    checkScope(s, t, t.scope, env)
     allocate(s, t, env.actor, env)
     t.reserved = false
     t.revoked = false
@@ -303,7 +326,7 @@ export function claim(s, t, a, env, view) {
     } else if (a.action === 'renew') t.until = Date.now() + env.ttl * 1000
     else if (a.action === 'extend') {
       const scope = distinct([...t.scope, ...normalScopes(a.paths)])
-      checkScope(s, t, scope)
+      checkScope(s, t, scope, env)
       t.scope = scope
       allocate(s, t, env.actor, env)
     } else ensure(false, 'INVALID_INPUT', '无效的领取动作')
@@ -347,7 +370,7 @@ export function transfer(s, t, input, env, g, view, save) {
     ensure(h.from === env.actor || env.admin, 'ACCESS_DENIED', '无权撤回此交接')
     ensure(h.status !== 'claimed', 'NOT_OWNER', '已由其他主体接手')
     h.status = 'withdrawn'
-    checkScope(s, t, t.scope)
+    checkScope(s, t, t.scope, env)
     if (h.from === env.actor) {
       ensure((t.writerBinding ?? null) === (env.writerBinding ?? null), 'NOT_OWNER', '交接单属于其他客户端')
       allocate(s, t, h.from, env)
@@ -379,7 +402,7 @@ export function transfer(s, t, input, env, g, view, save) {
       'CONTEXT_UNREAD',
       '请先核对有效指令和风险'
     )
-    checkScope(s, t, t.scope)
+    checkScope(s, t, t.scope, env)
     h.status = 'claimed'
     allocate(s, t, env.actor, env)
     t.ack = distinct(input.ack || [])

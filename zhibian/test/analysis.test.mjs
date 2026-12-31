@@ -98,3 +98,124 @@ test('Python syntax, package-relative imports, fixture order, missing targets', 
   assert.ok(paths.includes('tests/test_api.py'))
   assert.ok(!paths.includes('app/str.py'))
 })
+test('parameterized routes, APIRouter/Blueprint prefixes, and JS template URLs link cross-stack consumers', () => {
+  const a = graph({
+    'backend/orders.py': [
+      'from fastapi import APIRouter',
+      'router = APIRouter(prefix="/api/orders")',
+      '@router.get("/{order_id}")',
+      'def get_order(order_id: str):',
+      '    return {"id": order_id}',
+    ].join('\n'),
+    'backend/flask_items.py': [
+      'from flask import Blueprint',
+      'bp = Blueprint("items", __name__, url_prefix="/api/items")',
+      '@bp.route("/<int:item_id>/detail")',
+      'def item_detail(item_id):',
+      '    return {}',
+    ].join('\n'),
+    'server/express_routes.ts': [
+      'export function mount(ordersRouter: any) {',
+      '  ordersRouter.get("/api/v2/invoices/:invoiceId", (req: any, res: any) => res.json({}))',
+      '}',
+    ].join('\n'),
+    'frontend/types/orders.ts': 'export interface OrderDetail { id: string }\n',
+    'frontend/api.ts': [
+      'import { OrderDetail } from "./types/orders"',
+      'const API_BASE = "http://localhost:8000"',
+      'export function loadOrder(id: string): Promise<OrderDetail> {',
+      '  return fetch(`/api/orders/${id}`)',
+      '}',
+      'export function loadItem(itemId: number) {',
+      '  return fetch(`${API_BASE}/api/items/${itemId}/detail?full=1`)',
+      '}',
+      'export function loadInvoice(id: string) {',
+      '  return fetch(`https://api.example.com/api/v2/invoices/${id}`)',
+      '}',
+    ].join('\n'),
+  })
+  const pyImp = impact(a, ['backend/orders.py'], { focus: true })
+  assert.ok(pyImp.downstream.some((x) => x.path === 'frontend/api.ts'))
+  assert.ok(pyImp.focused.some((x) => x.path === 'frontend/api.ts'))
+  assert.ok(pyImp.downstream.some((x) => x.path === 'frontend/types/orders.ts'))
+  assert.ok(impact(a, ['backend/flask_items.py'], { focus: true }).focused.some((x) => x.path === 'frontend/api.ts'))
+  assert.ok(impact(a, ['server/express_routes.ts'], { focus: true }).focused.some((x) => x.path === 'frontend/api.ts'))
+})
+test('multi-language DTO auto-contracts connect Python dataclass, Go structs, and Rust structs to TS types', () => {
+  const a = graph({
+    'py/models.py': '@dataclass\nclass SettlementSummary:\n    total: int\n',
+    'go/go.mod': 'module example.local/demo\n\ngo 1.24\n',
+    'go/billing.go': 'package billing\ntype InvoiceLedger struct { Amount int }\n',
+    'rs/src/lib.rs': 'pub struct MarginQuote { pub ratio: f64 }\n',
+    'web/schemas.ts': [
+      'export interface SettlementSummary { total: number }',
+      'export type InvoiceLedger = { amount: number }',
+      'export interface MarginQuote { ratio: number }',
+    ].join('\n'),
+  })
+  assert.ok(impact(a, ['py/models.py'], { focus: true }).focused.some((x) => x.path === 'web/schemas.ts'))
+  assert.ok(impact(a, ['go/billing.go'], { focus: true }).focused.some((x) => x.path === 'web/schemas.ts'))
+  assert.ok(impact(a, ['rs/src/lib.rs'], { focus: true }).focused.some((x) => x.path === 'web/schemas.ts'))
+})
+test('runtime blind spots avoid RegExp.exec/db.exec false positives and report safe line numbers', () => {
+  const a = graph({
+    'src/clean.js': [
+      '// eval("commented out")',
+      'const m = /^foo/.exec("foo")',
+      'export function run(db) { return db.exec("SELECT 1") }',
+    ].join('\n'),
+    'src/risky.js': [
+      'export function boot(url, code, db) {',
+      '  const ws = new WebSocket(url)',
+      '  db.run("CREATE TABLE events (id TEXT)")',
+      '  return eval(code)',
+      '}',
+    ].join('\n'),
+    'py/worker.py': [
+      '# getattr(ignored, "x")',
+      'def run(mod, name, ws):',
+      '    ws.broadcast("tick")',
+      '    return getattr(mod, name)()',
+    ].join('\n'),
+  })
+  const cleanImp = impact(a, ['src/clean.js'])
+  assert.equal(cleanImp.runtime_blind_spots.length, 0)
+  const riskyImp = impact(a, ['src/risky.js'])
+  assert.deepEqual(
+    riskyImp.runtime_blind_spots.map((s) => [s.kind, s.line, s.match]),
+    [
+      ['async_messaging', 2, 'WebSocket'],
+      ['sql_schema', 3, 'SQL DDL'],
+      ['runtime_reflection', 4, 'eval'],
+    ]
+  )
+  const pyImp = impact(a, ['py/worker.py'])
+  assert.deepEqual(
+    pyImp.runtime_blind_spots.map((s) => [s.kind, s.line, s.match]),
+    [
+      ['async_messaging', 3, 'broadcast'],
+      ['runtime_reflection', 4, 'getattr'],
+    ]
+  )
+})
+test('focusDownstream uses stem tokens first so shared parent directories do not defeat hub pruning', () => {
+  const files = {
+    'pkg/domain/alpha_worker.js': 'export const alpha = 1\n',
+    'pkg/domain/beta_other.js': 'import { hub } from "../hub.js"\nexport const beta = hub\n',
+    'pkg/domain/alpha_consumer.js': 'import { hub } from "../hub.js"\nexport const useAlpha = hub\n',
+  }
+  const hubImports = ['import { alpha } from "./domain/alpha_worker.js"']
+  for (let i = 0; i < 10; i++) {
+    files[`pkg/ext/p${i}.js`] = `export const p${i} = ${i}\n`
+    hubImports.push(`import { p${i} } from "./ext/p${i}.js"`)
+    files[`pkg/consumers/c${i}.js`] = `import { hub } from "../hub.js"\nexport const c${i} = hub\n`
+  }
+  files['pkg/hub.js'] = hubImports.join('\n') + '\nexport const hub = alpha\n'
+  const imp = impact(graph(files), ['pkg/domain/alpha_worker.js'], { focus: true })
+  assert.ok(imp.hubs.includes('pkg/hub.js'))
+  assert.ok(imp.focused.some((x) => x.path === 'pkg/domain/alpha_consumer.js'))
+  assert.equal(
+    imp.focused.some((x) => x.path === 'pkg/domain/beta_other.js'),
+    false
+  )
+})

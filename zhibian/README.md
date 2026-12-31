@@ -29,11 +29,19 @@
 ```powershell
 .\zhibian.cmd doctor
 .\zhibian.cmd demo
+.\zhibian.cmd init --root "D:\Work\Example" --identity editor-a
+.\zhibian.cmd status --root "D:\Work\Example"
 .\zhibian.cmd inspect "D:\Work\Example"
 .\zhibian.cmd config --root "D:\Work\Example" --identity editor-a --mode local
+.\zhibian.cmd mcp-auto --identity editor-a --default-root "D:\Work\Example"
 .\zhibian.cmd call resume --root "D:\Work\Example" --identity editor-a
 .\zhibian.cmd report --root "D:\Work\Example" --out "D:\Reports\handover.html"
 ```
+
+- `mcp-auto` 会自动向上查找当前工作目录所属 Git 仓库，按仓库名隔离 `~/.zhibian/local/<repo>` 状态库，并在存在 `tools/zhibian.json` 时自动挂载契约规则。
+- `init` 执行环境自检并直接输出适配 Antigravity / Cursor / Codex 的通用 `mcp-auto` 配置。
+- `status` 返回工程健康状态、任务活跃/过期统计、运行时盲区数与 ROI 防护指标。
+- 离线 HTML 报告内置 ROI 防护看板与“运行时盲区”核查筛选视图，且不泄露受限文件与源码正文。
 
 `config` 输出标准 JSON，使用 `command` 和 `args` 即可适配不同客户端。MCP 的标准输出专供协议使用。`call` 通过 `--stdin` 或 `--json` 接收 UTF-8 JSON。命令成功只表示操作完成。还要查看 `status`、`global_status`、`reasons` 和 `production_permitted`。
 
@@ -42,7 +50,7 @@
 | 场景 | 结果与使用范围 |
 |---|---|
 | 旧工程接手 | 13 个主题，原文入口、来源、覆盖缺口、工作单、失败、纠正和下一步。未登记的历史动机需要补证。 |
-| 影响分析 | 静态导入、重导出、别名、Python 夹具、声明的契约、运行资源线索，支持多根、汇合、循环和证据反查。候选测试仍需真实执行。 |
+| 影响分析 | 静态导入、重导出、别名、Python 夹具、参数化/前缀路由（FastAPI/Flask/Express/模板 URL）、多语言自动契约（Python/Go/Java/C#/Rust ↔ TypeScript）与显式契约；支持 Hub 剪枝（`focus=true`）、精简输出（`compact=true`）与四类运行时盲区披露。候选测试仍需真实执行。 |
 | 协作 | 项目级凭据、原子领取、任务分派、分角色复核、组合预演。原工程的外部编辑器可能绕过知变。应用候选只写获准的全新隔离副本。 |
 | 留痕与恢复 | SQLite 事务、原件摘要、追加事件、更正、检查点、备份、离线重建与外部签名见证。完整性校验不能抵御控制本机全部数据和信任配置的管理者。 |
 | 安全与交付 | 记录问题、影响版本、环境、处置和复验。缺少安全证据时显示未检查。正式合入、部署、独立锁定和在线异机主权转移未开放。 |

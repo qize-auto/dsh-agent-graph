@@ -211,3 +211,63 @@ test('shared append docs avoid WRITE_CONFLICT, auto TS-Python contract connects 
   a.close()
   b.close()
 })
+test('impact compact mode shrinks payload and policy supports custom sharedAppendDocs and focusStopwords', async (t) => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const { sandbox } = await import('./sandbox.mjs')
+  const { dir, client: makeClient } = sandbox(t, {
+    'patrol_daily.md': '# patrol\n',
+    'docs/notes.md': '# notes\n',
+    'a.js': 'export const a = 1\n',
+    'b.js': 'import { a } from "./a.js"\nexport const b = a\n',
+    'c.js': 'import { b } from "./b.js"\nexport const c = b\n',
+  })
+  const contractsPath = path.join(dir, 'zhibian.json')
+  fs.writeFileSync(
+    contractsPath,
+    JSON.stringify({
+      schemaVersion: 2,
+      edges: [],
+      sharedAppendDocs: ['patrol_*.md', 'docs/notes.md'],
+      focusStopwords: ['customnoise'],
+    })
+  )
+  const a = makeClient('agent-a', { contracts: contractsPath })
+  const b = makeClient('agent-b', { contracts: contractsPath })
+  await a.enroll()
+  const fullImp = await a.request('impact', { paths: ['a.js'], focus: true, priority: true })
+  const compactImp = await a.request('impact', { paths: ['a.js'], compact: true })
+  assert.equal(compactImp.compact, true)
+  assert.equal(compactImp.downstream, undefined)
+  assert.ok(Array.isArray(compactImp.focused) && compactImp.focused.some((x) => x.path === 'b.js'))
+  assert.equal(compactImp.counts.downstream, fullImp.downstream.length)
+  assert.ok(compactImp.basis_id)
+  assert.ok(JSON.stringify(compactImp).length < JSON.stringify(fullImp).length)
+  const tA = await a.request('task', {
+    action: 'create',
+    op_id: 'op-pol-a',
+    goal: 'task A custom shared doc',
+    paths: ['a.js', 'patrol_daily.md', 'docs/notes.md'],
+    criteria: ['ok'],
+  })
+  const tB = await b.request('task', {
+    action: 'create',
+    op_id: 'op-pol-b',
+    goal: 'task B custom shared doc',
+    paths: ['c.js', 'patrol_daily.md', 'docs/notes.md'],
+    criteria: ['ok'],
+  })
+  assert.ok(tA.task_id && tB.task_id)
+  await assert.rejects(
+    b.request('task', {
+      action: 'create',
+      op_id: 'op-pol-conflict',
+      goal: 'conflict on code',
+      paths: ['a.js'],
+      criteria: ['ok'],
+    }),
+    /WRITE_CONFLICT/
+  )
+  a.close()
+  b.close()
+})

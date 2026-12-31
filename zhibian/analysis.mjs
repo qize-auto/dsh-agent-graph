@@ -5,6 +5,61 @@ import { traceImpact } from './retrieval.mjs'
 import { readingOrder } from './ranking.mjs'
 import { parseFiles } from './parsers.mjs'
 
+const RUNTIME_PATTERNS = {
+  py: [
+    ['runtime_reflection', /(?<![.\w])importlib\.import_module\s*\(/, 'importlib.import_module'],
+    ['runtime_reflection', /(?<![.\w])__import__\s*\(/, '__import__'],
+    ['runtime_reflection', /(?<![.\w])getattr\s*\(/, 'getattr'],
+    ['runtime_reflection', /(?<![.\w])exec\s*\(/, 'exec'],
+    ['runtime_reflection', /(?<![.\w])eval\s*\(/, 'eval'],
+    ['async_messaging', /\b(?:WebSocket|websockets\.|SocketIO)\b/, 'WebSocket'],
+    ['async_messaging', /\b(?:redis\.publish|pubsub\s*\(|KafkaProducer|KafkaConsumer|AIOKafkaProducer|shared_task|pika\.)/i, 'message_bus'],
+    ['async_messaging', /\bcelery\b/i, 'celery'],
+    ['async_messaging', /\b(?:broadcast|publish_event|emit_event)\s*\(/, 'broadcast'],
+    ['sql_schema', /\b(?:CREATE|ALTER|DROP)\s+TABLE\b/i, 'SQL DDL'],
+    ['sql_schema', /\bop\.(?:create_table|drop_table|add_column|drop_column|alter_column)\s*\(/, 'alembic_ddl'],
+    ['sql_schema', /\bBase\.metadata\.create_all\s*\(/, 'sqlalchemy_ddl'],
+  ],
+  js: [
+    ['runtime_reflection', /(?<![.$\w])eval\s*\(/, 'eval'],
+    ['runtime_reflection', /\bnew\s+Function\s*\(/, 'new Function'],
+    ['runtime_reflection', /\bReflect\.apply\s*\(/, 'Reflect.apply'],
+    ['async_messaging', /\b(?:new\s+WebSocket|WebSocketServer)\s*\(/, 'WebSocket'],
+    ['async_messaging', /\b(?:new\s+BroadcastChannel|postMessage|io\.emit|socket\.emit|redis\.publish|KafkaProducer)\s*\(/, 'message_bus'],
+    ['sql_schema', /\b(?:CREATE|ALTER|DROP)\s+TABLE\b/i, 'SQL DDL'],
+  ],
+  other: [
+    ['runtime_reflection', /\b(?:reflect\.ValueOf|Class\.forName|Activator\.CreateInstance)\s*\(/, 'reflection'],
+    ['async_messaging', /\b(?:WebSocket|KafkaProducer|RabbitMQ)\b/, 'message_bus'],
+    ['sql_schema', /\b(?:CREATE|ALTER|DROP)\s+TABLE\b/i, 'SQL DDL'],
+  ],
+}
+
+function scanRuntimeSignals(rel, content) {
+  const family = /\.pyi?$/i.test(rel)
+    ? 'py'
+    : /\.[cm]?[jt]sx?$/i.test(rel)
+      ? 'js'
+      : /\.(?:go|java|rs|cs)$/i.test(rel)
+        ? 'other'
+        : null
+  if (!family) return []
+  const rules = RUNTIME_PATTERNS[family]
+  const found = new Map()
+  const lines = content.split(/\r?\n/)
+  const commentPrefix = family === 'py' ? /^\s*#/ : /^\s*(?:\/\/|\/\*|\*)/
+  for (let i = 0; i < lines.length; i++) {
+    const text = lines[i]
+    if (!text || commentPrefix.test(text)) continue
+    for (const [kind, re, label] of rules) {
+      if (found.has(kind)) continue
+      if (re.test(text)) found.set(kind, { kind, line: i + 1, match: label })
+    }
+    if (found.size === 3) break
+  }
+  return [...found.values()]
+}
+
 export function analyze(scan, options = {}) {
   const gaps = scan.gaps.slice()
   const parsed = parseFiles(scan.files, options, gaps)
@@ -12,15 +67,8 @@ export function analyze(scan, options = {}) {
   const docs = []
   for (const f of scan.files) {
     const testFile = isTest(f.rel)
-    const runtimeSignals = []
-    if (f.scope === 'text' && !testFile && f.size <= 1_048_576 && /\.(?:py|[cm]?[jt]sx?)$/i.test(f.rel)) {
-      if (/\b(?:importlib\.import_module|__import__|getattr\s*\(|exec\s*\(|eval\s*\()/.test(f.content))
-        runtimeSignals.push('runtime_reflection')
-      if (/\b(?:WebSocket|broadcast|redis\.publish|KafkaProducer|celery|pika\.)/i.test(f.content))
-        runtimeSignals.push('async_messaging')
-      if (/\b(?:CREATE\s+TABLE|ALTER\s+TABLE|DROP\s+TABLE)\b/i.test(f.content))
-        runtimeSignals.push('sql_schema')
-    }
+    const runtimeSignals =
+      f.scope === 'text' && !testFile && f.size <= 1_048_576 ? scanRuntimeSignals(f.rel, f.content) : []
     nodes[f.rel] = {
       path: f.rel,
       hash: f.hash,
@@ -173,7 +221,53 @@ function restrictSymbol(index, root, symbol) {
   }
   return { incoming, outgoing: index.outgoing }
 }
-function detectRuntimeBlindSpots(graph, paths) {
+const DEFAULT_FOCUS_STOPWORDS = new Set([
+  'app',
+  'src',
+  'api',
+  'backend',
+  'frontend',
+  'components',
+  'core',
+  'main',
+  'index',
+  'routes',
+  'route',
+  'router',
+  'utils',
+  'util',
+  'common',
+  'shared',
+  'lib',
+  'service',
+  'services',
+  'model',
+  'models',
+  'schema',
+  'schemas',
+  'type',
+  'types',
+  'view',
+  'views',
+  'page',
+  'pages',
+  'hook',
+  'hooks',
+  'store',
+  'client',
+  'server',
+  'logic',
+  'repo',
+  'helper',
+  'helpers',
+  'config',
+  'handler',
+  'handlers',
+  'controller',
+  'controllers',
+])
+
+export function detectRuntimeBlindSpots(graph, paths) {
   const adviceByKind = {
     dynamic_import: '包含动态导入，需通过运行时测试核验目标模块',
     runtime_reflection: '包含动态反射/动态执行（getattr/importlib/eval），静态依赖图无法穷尽调用目标',
@@ -181,28 +275,54 @@ function detectRuntimeBlindSpots(graph, paths) {
     sql_schema: '包含 SQL 表结构 DDL，需结合数据库迁移与读写回归核验',
   }
   const spots = []
-  const dynamicFiles = new Set((graph.gaps || []).filter((g) => g.kind === 'dynamic').map((g) => g.path))
+  const dynamicByPath = new Map()
+  for (const g of graph.gaps || []) {
+    if (g.kind === 'dynamic' && !dynamicByPath.has(g.path)) dynamicByPath.set(g.path, g)
+  }
   for (const p of paths) {
-    if (dynamicFiles.has(p)) {
-      spots.push({ path: p, kind: 'dynamic_import', advice: adviceByKind.dynamic_import })
+    const dyn = dynamicByPath.get(p)
+    if (dyn) {
+      spots.push({
+        path: p,
+        kind: 'dynamic_import',
+        line: dyn.line || null,
+        match: 'dynamic_import',
+        advice: adviceByKind.dynamic_import,
+      })
     }
     for (const sig of graph.nodes[p]?.runtime_signals || []) {
-      spots.push({ path: p, kind: sig, advice: adviceByKind[sig] || '需运行时核验' })
+      const kind = typeof sig === 'string' ? sig : sig.kind
+      spots.push({
+        path: p,
+        kind,
+        line: typeof sig === 'string' ? null : sig.line || null,
+        match: typeof sig === 'string' ? kind : sig.match || kind,
+        advice: adviceByKind[kind] || '需运行时核验',
+      })
     }
   }
   return spots
 }
-function focusDownstream(graph, index, roots, downstream) {
+function extractRootTokens(roots, extraStopwords = []) {
+  const stopwords = new Set(DEFAULT_FOCUS_STOPWORDS)
+  for (const w of extraStopwords || []) stopwords.add(String(w).toLowerCase())
+  const splitTokens = (text) =>
+    text
+      .split(/[/_.\-]+/)
+      .map((w) => w.toLowerCase())
+      .filter((w) => w.length >= 3 && !stopwords.has(w))
+  const tokens = new Set()
+  for (const r of roots) {
+    const parts = r.replace(/\.[^.]+$/, '').split('/')
+    const stemTokens = splitTokens(parts.at(-1) || '')
+    const picked = stemTokens.length ? stemTokens : parts.length > 1 ? splitTokens(parts.at(-2) || '') : []
+    for (const tok of picked) tokens.add(tok)
+  }
+  return tokens
+}
+function focusDownstream(graph, index, roots, downstream, options = {}) {
   const rootSet = new Set(roots)
-  const rootTokens = new Set(
-    roots.flatMap((r) =>
-      r
-        .replace(/\.[^.]+$/, '')
-        .split(/[/_.\-]+/)
-        .map((w) => w.toLowerCase())
-        .filter((w) => w.length >= 3 && !['app', 'src', 'api', 'backend', 'frontend', 'components', 'practical', 'chanlun', 'core', 'main', 'index', 'routes'].includes(w))
-    )
-  )
+  const rootTokens = extractRootTokens(roots, options.focusStopwords)
   const hubs = new Set()
   for (const p of Object.keys(graph.nodes)) {
     if (rootSet.has(p)) continue
@@ -263,7 +383,7 @@ export function impact(graph, roots, options = {}) {
   const all = indexEdges(graph)
   const index = options.symbol ? restrictSymbol(all, keys[0], options.symbol) : all
   const { downstream, incomplete } = track(index, keys, options)
-  const focusPack = options.priority || options.focus ? focusDownstream(graph, index, keys, downstream) : null
+  const focusPack = options.priority || options.focus ? focusDownstream(graph, index, keys, downstream, options) : null
   const runtime_blind_spots = detectRuntimeBlindSpots(graph, distinct([...keys, ...downstream.map((d) => d.path)]))
   const upstream = keys.flatMap((k) =>
     (index.outgoing.get(k) || []).map((e) => ({

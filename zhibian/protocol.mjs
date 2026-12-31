@@ -147,13 +147,14 @@ tool(
 )
 tool(
   'impact',
-  '以相对路径为起点，查多层下游消费者、上游依赖、测试与覆盖缺口。可指定单一起点的导出 symbol，或用 target 指定要解释的终点。focus=true 或 priority=true 返回去噪后的高置信焦点清单 focused。',
+  '以相对路径为起点，查多层下游消费者、上游依赖、测试与覆盖缺口。可指定单一起点的导出 symbol，或用 target 指定要解释的终点。focus=true 或 priority=true 返回去噪后的高置信焦点清单 focused；compact=true 省略冗长原始 downstream 列表以大幅节省上下文。',
   {
     paths: list.min(1),
     symbol: value,
     target: value,
     priority: z.boolean().optional(),
     focus: z.boolean().optional(),
+    compact: z.boolean().optional(),
     ...page,
   },
   true

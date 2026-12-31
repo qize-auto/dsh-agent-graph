@@ -44,19 +44,21 @@
 `locate` 可输入文件、症状、异常文本、路由或符号。检查 `matches`、`unmatched`、`branches`、`callers` 和 `tests`。使用 `read` 的 `section=file` 和 `path` 核对原文。跨文件关系从输入指向消费者展示，边中的 `from` 是消费者，`to` 是输入。
 
 ```json
-{"paths":["src/orders/query.ts"],"symbol":"fetchOrders","target":"src/views/Dashboard.ts","limit":20}
+{"paths":["src/orders/query.ts"],"symbol":"fetchOrders","target":"src/views/Dashboard.ts","focus":true,"compact":true,"limit":20}
 ```
 
-上面是 `impact` 的参数示例。`symbol` 可对单一起点的具名导入和重导出缩小查询，普通消费者之后仍按文件保守传播。`target` 返回逐跳解释。`plan` 的 `draft` 用于推演，`save` 用于保存预期范围。计划没有修改权限。
+上面是 `impact` 的参数示例。`symbol` 可对单一起点的具名导入和重导出缩小查询，普通消费者之后仍按文件保守传播。`target` 返回逐跳解释。`focus=true` 开启 Hub 聚合节点剪枝并返回高置信 `focused` 清单与 `runtime_blind_spots`（动态导入、动态反射/执行、异步消息/WebSocket、SQL DDL，附带安全行号与线索标签）；`compact=true` 省略冗长原始 `downstream` 数组以大幅降低上下文开销。`plan` 的 `draft` 用于推演，`save` 用于保存预期范围并返回刷新后的 `basis_id`。计划没有修改权限。
 
-**观察外部编辑**　修改前保留检查点。修改后先用 `changes` 的 `diff` 比较实际现场，再用 `record` 写入真实原因，建议同时传 `feature_id`、`feature_name`、`change_type`、`expected`、`rollback`。观察人身份不会证明实际编辑者。`incomplete` 为真时用 `changes/replay` 重放原轮次，未解决时保持阻断。
+**观察外部编辑**　修改前保留检查点。修改后先用 `changes` 的 `diff` 比较实际现场，再用 `record` 写入真实原因（历史工作区存在任务外已提交 Git 漂移时可传 `isolate_git_drift: true` 自动分离到 `pre_existing_git`），建议同时传 `feature_id`、`feature_name`、`change_type`、`expected`、`rollback`。观察人身份不会证明实际编辑者。`incomplete` 为真时用 `changes/replay` 重放原轮次，未解决时保持阻断。
 
 **隔离候选**　先 `change/prepare` 提交范围、原因、预期、功能号和效果键，再 `change/stage` 提交相同变更号、效果键与逐文件的 `{path,content}`。在明确授权的 `--sandbox` 下，`change/apply` 只创建新的候选副本。`change/reconcile` 对照落盘内容。切勿通过更换操作号重做未知效果。原工程实际被其他工具修改后仍须重新执行 `changes`。
 
 ### 4. 层层检查直到收敛
 
-1. 用 `omissions` 读计划外修改、未触及对象和越界项。`gate` 会返回任务结论和 `global_status`。未指定任务时可以看全局。检查 `counts` 和 `pages`，不能用当前页长度判断完成。
-2. 对 `required` 里的各项逐一核验。`evidence/pass` 的 `paths` 填实际对象，`requirement` 填原义务的 `claim`，`detail` 写清方法、观察和结论。多对象还需按路径提供 `details`。验收条件用 `paths=["@task"]` 及原条件文本。只覆盖部分起因时显式提供 `cause_ids`。
+1. 用 `omissions` 读计划外修改、未触及对象和越界项。`gate` 会返回任务结论和 `global_status`，两者均支持 `compact: true` 精简输出。未指定任务时可以看全局。检查 `counts` 和 `pages`，不能用当前页长度判断完成。
+2. 对 `required` 里的各项逐一核验。`evidence/pass` 的 `paths` 填实际对象，`requirement` 填原义务的 `claim`，`detail` 写清方法、观察和结论，并直接返回最新 `basis_id` 供串行下一条证据复用。多对象还需按路径提供 `details`。验收条件用 `paths=["@task"]` 及原条件文本。只覆盖部分起因时显式提供 `cause_ids`。
+   - 团队共享追加型日志（默认 `WORK_LOG.md`、`CHANGELOG.md`、`HISTORY.md`、`RELEASE_NOTES.md`，可在 `tools/zhibian.json` 通过 `sharedAppendDocs` 扩展，并可通过 `focusStopwords` 扩展聚焦停用词）支持共享锁，避免并发 `WRITE_CONFLICT`。
+   - `task/list` 暴露 `expired` 字段并支持 `active_only: true`；过期租约可用 `task/prune_expired` 一键归档为 `paused`。
 3. 通过 `inputs` 绑定额外前提，通过 `depends_on` 绑定其他证据号。每个批次的对象有独立证据号。失败使用 `fail`，`violates` 可注明失败涉及的任务承诺。复验需匹配方法、对象和环境，并以 `retests` 指出原失败编号。撤销使用 `revoke`，可按对象或整批撤销。`note` 仅登记材料。
 4. 外部验证开始时登记 `evidence/start`，传 `paths`、`requirement`、`method` 和 `detail`。返回后用 `finish`、原 `job_id`、`ticket`、`result` 及实际说明。现场已经变化或执行者失联时，重新核实后用 `reissue` 取得新凭据并重新执行检查。
 5. 每次修改关联对象后，回到实际差异采集。代码循环、配置重绑定、多根汇合、失败和证据失效都可能让已检查项重开。查看 `oscillation` 识别反复修改。重复的读取不会造成工作进展。

@@ -23,6 +23,27 @@ def describe(code):
     tree = ast.parse(code)
     imports, names, routes, uses, fixtures, tests, refs = [], [], [], [], [], [], []
     signals = []
+    router_prefixes = {}
+    include_prefixes = {}
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, ast.Call):
+            callee_end = dotted(node.value.func).split(".")[-1]
+            if callee_end in ("APIRouter", "Blueprint"):
+                kw = {k.arg: k.value for k in node.value.keywords}
+                prefix = string(kw.get("prefix")) or string(kw.get("url_prefix"))
+                if prefix.startswith("/"):
+                    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                    for target in targets:
+                        if isinstance(target, ast.Name):
+                            router_prefixes[target.id] = prefix.rstrip("/")
+        elif isinstance(node, ast.Call):
+            callee_end = dotted(node.func).split(".")[-1]
+            if callee_end in ("include_router", "register_blueprint") and node.args:
+                if isinstance(node.args[0], ast.Name):
+                    kw = {k.arg: k.value for k in node.keywords}
+                    prefix = string(kw.get("prefix")) or string(kw.get("url_prefix"))
+                    if prefix.startswith("/"):
+                        include_prefixes[node.args[0].id] = prefix.rstrip("/")
     for node in ast.walk(tree):
         line = getattr(node, "lineno", 1)
         if isinstance(node, (ast.If, ast.IfExp, ast.ExceptHandler)):
@@ -81,8 +102,18 @@ def describe(code):
                     and deco.args
                 ):
                     url = string(deco.args[0])
-                    if url.startswith("/"):
-                        routes.append([deco.lineno, end.upper(), url, node.name])
+                    owner = label.split(".")[0]
+                    inc = include_prefixes.get(owner, "")
+                    own = router_prefixes.get(owner, "")
+                    prefix = (inc + own) if inc and not own.startswith(inc) else (own or inc)
+                    if url.startswith("/") or (url == "" and prefix):
+                        full_url = (
+                            (prefix + url)
+                            if prefix and (not url or not url.startswith(prefix))
+                            else url
+                        )
+                        if full_url.startswith("/"):
+                            routes.append([deco.lineno, end.upper(), full_url, node.name])
             if node.name.startswith("test"):
                 tests.append([line, node.name, args])
         elif isinstance(node, ast.Call):
