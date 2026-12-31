@@ -1,0 +1,43 @@
+{
+  "files": 132,
+  "modules": 79,
+  "tests": 40,
+  "totals": {
+    "reference": 2270,
+    "literal": {
+      "hits": 414,
+      "missed": 1856,
+      "extra": 61
+    },
+    "byName": {
+      "hits": 414,
+      "missed": 1856,
+      "extra": 61
+    },
+    "recursive": {
+      "hits": 2270,
+      "missed": 0,
+      "extra": 890
+    },
+    "bounded": {
+      "hits": 1908,
+      "missed": 362,
+      "extra": 2
+    },
+    "impact": {
+      "hits": 2270,
+      "missed": 0,
+      "extra": 71
+    },
+    "combined": {
+      "hits": 2270,
+      "missed": 0,
+      "extra": 117
+    },
+    "downstream": 5101,
+    "focused": 978,
+    "fullBytes": 2812724,
+    "compactBytes": 532326,
+    "smaller": 78
+  }
+}

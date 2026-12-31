@@ -1,20 +1,28 @@
 # Zhibian
 
-Trace a code change from the **first edit** to the **tests that cover it**.
+**Follow a code change from the first edit to the tests that exercise it.**
 
 [![Cross-platform tests](https://github.com/qize-auto/dsh-agent-graph/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/qize-auto/dsh-agent-graph/actions/workflows/ci.yml)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A524.15.0-28744B)](https://nodejs.org/)
 [![License](https://img.shields.io/badge/license-MIT-315B85)](LICENSE)
 
-Zhibian is a local code analysis server for developers and AI coding agents. It connects to your editor over the Model Context Protocol (MCP). You can also run it directly from a terminal.
+Change a Python response field and a TypeScript client can break several imports away. Zhibian follows imports, HTTP routes and data contracts to show you where to look, which tests to run and what still needs a human check. It runs locally from the command line or through the Model Context Protocol (MCP).
 
-Suppose you rename a field in a Python response model. Which TypeScript clients still read the old name? Which tests exercise those clients? Zhibian follows imports, HTTP routes and data contracts, then shows where static analysis runs out of evidence. If another agent takes over, it can pick up the review from the same snapshot.
+**[Get started](#quick-start)  ·  [See the evidence](benchmarks/README.md)  ·  [Connect your editor](#connect-your-editor)  ·  [Agent guide](zhibian/AGENT-GUIDE.md)  ·  [Operations](zhibian/OPERATIONS.md)**
 
-[Quick start](#quick-start) · [Connect your editor](#connect-your-editor) · [Agent guide](zhibian/AGENT-GUIDE.md) · [Operations](zhibian/OPERATIONS.md) · [Changelog](CHANGELOG.md)
+## Which tests would you run?
 
-![An offline Zhibian report showing a sample code change, its dependencies and outstanding checks](docs/review.png)
+A search for `analysis.mjs` found **4** test files in this repository. Zhibian identified **59**. One of the other 55 was [a test for dependency chains](zhibian/test/retrieval.test.mjs). When we deliberately truncated a chain in memory, that test failed. Recursive search found it too.
 
-*An isolated example with 29 checks still open. The review queue shows why the change is blocked.*
+![On 43 modules, Zhibian plus filename search selected 1,768 pairs versus 1,920 for recursive path search. Compact results used 81.1% fewer bytes.](benchmarks/comparison.svg)
+
+We ran **208 tests across 62 files** and recorded which modules each file loaded on its main thread. Both selection methods above included all 1,760 observed module–test pairs. Each pair counts once per module, so the same test can appear in several reviews.
+
+> **Keep a filename search for subprocesses.** Zhibian alone selected the failing test in three of four controlled regressions. It missed a CLI test that started another process. Adding filename matches covered all four, as did recursive path search. These four examples illustrate failure modes and cannot predict a general detection rate.
+
+On a separate **private Python project**, Zhibian returned **2,341** candidate pairs versus **3,160** for recursive substring search. Both included all 2,270 links in an independent static import analysis. A narrower import-line search returned fewer candidates but missed 362 links. Only aggregate counts are public.
+
+[Read the cases and trade-offs](benchmarks/README.md) · [Inspect the raw counts](benchmarks/results.json) · [Reproduce the comparison](benchmarks/README.md#reproduce-the-public-run)
 
 ## Quick start
 
@@ -29,6 +37,8 @@ npm run demo
 ```
 
 The demo uses a temporary project. One agent changes an input, a second agent checks six layers of dependent code, and the demo verifies that it can recover the original file in isolation.
+
+Run `npm run benchmark:check` to reproduce the public comparison on the reference source.
 
 ### Review your own changes
 
@@ -47,6 +57,15 @@ The first command inspects local changes. The second compares against a Git refe
 | A route or schema | Check client requests, server handlers and inferred data contracts. |
 | A long list of matches | Start with the focused results, then review high-degree modules and runtime blind spots. |
 | An interrupted task | Resume the last checkpoint and inspect unresolved changes, tests and risks. |
+
+<details>
+<summary><strong>Preview the offline review report</strong></summary>
+
+![An offline Zhibian report showing a sample change and outstanding checks](docs/review.png)
+
+This separate demo has 29 open checks. The review stays blocked until the outstanding work is resolved. A second agent can resume from the same snapshot.
+
+</details>
 
 ## Connect your editor
 
@@ -100,4 +119,4 @@ agy plugin validate plugins/zhibian-guard --strict
 
 The last command requires the Antigravity CLI. Check that npm identifies the package as `zhibian-mcp`. The repository root is a private workspace. Some npm versions still select it with `--prefix` alone.
 
-[CLI reference](zhibian/README.md) · [External evidence](zhibian/ATTESTATIONS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
+[Changelog](CHANGELOG.md) · [CLI reference](zhibian/README.md) · [External evidence](zhibian/ATTESTATIONS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)

@@ -12,6 +12,8 @@
     "zhibian": "node zhibian/cli.mjs",
     "doctor": "node zhibian/cli.mjs doctor",
     "demo": "node zhibian/cli.mjs demo",
+    "benchmark": "node benchmarks/review.mjs",
+    "benchmark:check": "node --test benchmarks/benchmark.test.mjs && node benchmarks/review.mjs --check",
     "test": "node --test zhibian/test/*.test.mjs",
     "test:zhibian": "node --test zhibian/test/*.test.mjs"
   }
