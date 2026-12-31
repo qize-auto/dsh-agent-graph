@@ -103,3 +103,111 @@ test('corrections and failed strategies survive a fresh view', async (t) => {
   assert.deepEqual(view.work.failed_attempts, ['never clear all'])
   assert.equal(view.decision.production_permitted, false)
 })
+test('plan and evidence return refreshed basis_id so sequential passes do not need extra gate calls', async (t) => {
+  const { write, api, project_id, task_id } = await client(t)
+  let rev = 1
+  const lease_epoch = 1
+  const plan = await api.call('plan', {
+    project_id,
+    task_id,
+    task_rev: rev,
+    lease_epoch,
+    op_id: 'op-basis-plan',
+    action: 'save',
+    paths: ['a.ts'],
+    reason: 'chain basis test',
+  })
+  assert.ok(plan.basis_id)
+  rev = plan.task_rev
+  write('a.ts', 'export const a=3')
+  const rec = await api.call('changes', {
+    project_id,
+    task_id,
+    task_rev: rev,
+    lease_epoch,
+    op_id: 'op-basis-changes',
+    action: 'record',
+    reason: 'update a',
+  })
+  assert.ok(rec.basis_id)
+  rev = rec.task_rev
+  const ev1 = await api.call('evidence', {
+    project_id,
+    task_id,
+    task_rev: rev,
+    lease_epoch,
+    op_id: 'op-basis-ev1',
+    action: 'pass',
+    basis: rec.basis_id,
+    paths: ['a.ts'],
+    detail: 'verified a.ts directly',
+  })
+  assert.ok(ev1.basis_id)
+  assert.notEqual(ev1.basis_id, rec.basis_id)
+  const ev2 = await api.call('evidence', {
+    project_id,
+    task_id,
+    task_rev: rev,
+    lease_epoch,
+    op_id: 'op-basis-ev2',
+    action: 'pass',
+    basis: ev1.basis_id,
+    paths: ['b.ts'],
+    detail: 'verified b.ts using basis_id returned by ev1 without extra gate call',
+  })
+  assert.ok(ev2.basis_id)
+  assert.notEqual(ev2.basis_id, ev1.basis_id)
+})
+test('gate/omissions compact mode shrinks payload without losing actionable causes and task list exposes expired/active_only', async (t) => {
+  const { write, next, api, project_id, task_id } = await client(t)
+  await next('plan', { action: 'save', paths: ['a.ts'], reason: 'compact test' })
+  write('a.ts', 'export const a=9')
+  await next('changes', { action: 'record', reason: 'delta for compact' })
+  const fullGate = await api.call('gate', { project_id, task_id })
+  const compactGate = await api.call('gate', { project_id, task_id, compact: true })
+  assert.equal(compactGate.compact, true)
+  assert.equal(compactGate.basis_id, fullGate.basis_id)
+  assert.equal(compactGate.required.length, fullGate.required.length)
+  assert.ok(compactGate.required.every((r) => r.id && r.object && typeof r.remaining_count === 'number' && Array.isArray(r.remaining_causes)))
+  assert.ok(JSON.stringify(compactGate).length < JSON.stringify(fullGate).length)
+  const listed = await api.call('task', { project_id, action: 'list', active_only: true })
+  assert.ok(listed.tasks.length >= 1)
+  assert.ok(listed.tasks.every((x) => x.status === 'active' && x.expired === false))
+})
+test('shared append docs avoid WRITE_CONFLICT, auto TS-Python contract connects types.ts, and report exposes ROI', async (t) => {
+  const { sandbox } = await import('./sandbox.mjs')
+  const { client: makeClient } = sandbox(t, {
+    'backend/models.py': 'class ThemeLadderItem(BaseModel):\n    name: str\n',
+    'backend/routes.py': 'from backend.models import ThemeLadderItem\n@app.get("/api/themes/ladder")\ndef ladder(): pass\n',
+    'frontend/types.ts': 'export interface ThemeLadderItem { name: string }\n',
+    'frontend/api.ts': 'import { ThemeLadderItem } from "./types"\nexport function getLadder(){ return fetch("/api/themes/ladder") }\n',
+    'WORK_LOG.md': '# log\n',
+    'code_a.js': 'export const a = 1\n',
+    'code_b.js': 'export const b = 2\n',
+  })
+  const a = makeClient('agent-a')
+  const b = makeClient('agent-b')
+  const opened = await a.enroll()
+  const imp = await a.request('impact', { paths: ['backend/models.py'], focus: true })
+  assert.ok(imp.downstream.some((d) => d.path === 'frontend/types.ts'))
+  assert.ok(imp.focused.some((d) => d.path === 'frontend/types.ts'))
+  const tA = await a.request('task', {
+    action: 'create',
+    op_id: 'op-shared-a',
+    goal: 'task A',
+    paths: ['code_a.js', 'WORK_LOG.md'],
+    criteria: ['ok'],
+  })
+  const tB = await b.request('task', {
+    action: 'create',
+    op_id: 'op-shared-b',
+    goal: 'task B',
+    paths: ['code_b.js', 'WORK_LOG.md'],
+    criteria: ['ok'],
+  })
+  assert.ok(tA.task_id && tB.task_id)
+  const rep = a.api.report(tA.task_id)
+  assert.ok(rep.roi && typeof rep.roi.cross_lang_contracts === 'number' && rep.roi.cross_lang_contracts >= 1)
+  a.close()
+  b.close()
+})

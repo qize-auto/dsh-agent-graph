@@ -47,7 +47,7 @@ import {
   replayPropagation,
 } from './tracking.mjs'
 import { describe, resumePacket, compactPacket, packetPage } from './knowledge.mjs'
-import { claim, createTask, ensureWriter, transfer, updateTask, version } from './tasks.mjs'
+import { claim, createTask, ensureWriter, pruneExpiredTasks, transfer, updateTask, version } from './tasks.mjs'
 import { assign, teamChange, review, expireReviews } from './cooperation.mjs'
 import { checkpoint, recoverView, restoreOperation } from './archive.mjs'
 import { appendRefusal, refusals } from './refusals.mjs'
@@ -648,6 +648,7 @@ export function createService(settings) {
       const result = impact(g, (a.paths || []).map(projectPath), {
         symbol: a.symbol,
         priority: a.priority,
+        focus: a.focus,
         target: a.target,
         offset: a.offset,
         limit: a.limit,
@@ -774,8 +775,12 @@ export function createService(settings) {
       ['read', 'impact', 'locate', 'plan'].includes(tool)
     )
       return queryGraph(tool, a, s, snap, g, t)
-    if (tool === 'task' || tool === 'claim')
-      return { tasks: Object.values(s.tasks).map((t) => ({ ...version(t), goal: t.goal, paths: t.scope })) }
+    if (tool === 'task' || tool === 'claim') {
+      const list = Object.values(s.tasks)
+        .map((t) => ({ ...version(t), goal: t.goal, paths: t.scope }))
+        .filter((item) => !a.active_only || (item.status === 'active' && !item.expired))
+      return { tasks: list }
+    }
     if (tool === 'evidence')
       return page(
         Object.values(s.evidence)
@@ -889,11 +894,50 @@ export function createService(settings) {
       const actual = distinct(
         s.changesets.filter((x) => !t || x.task === t.task_id).flatMap((x) => x.initial.map((d) => d.path))
       )
-      const view = digest([basis, s.seq, gate.status, gate.reasons, gate.counts])
+      const view = digest([basis, s.seq, gate.status, gate.reasons, gate.counts, Boolean(a.compact)])
       ensure(!a.view || a.view === view, 'STALE_REVISION', '复核范围已变化，请重读第一页')
+      const compactItem = (item) => ({
+        id: item.id,
+        object: item.object,
+        claim: item.claim,
+        hard: item.hard,
+        state: item.state,
+        task: item.task,
+        remaining_count: item.remaining?.length || 0,
+        remaining_causes: (item.remaining || []).map((c) => ({
+          id: c.id,
+          type: c.type,
+          root: c.root,
+          via: c.via,
+          distance: c.distance,
+          hard: c.hard,
+        })),
+      })
+      const compactEffect = (e) => ({
+        path: e.path,
+        hard: e.hard,
+        distance: e.distance,
+        root: e.root,
+        via: e.via,
+      })
+      const gateBody = a.compact
+        ? {
+            ...gate,
+            compact: true,
+            required: (gate.required || []).map(compactItem),
+            hints: (gate.hints || []).map((h) => ({
+              id: h.id,
+              object: h.object,
+              claim: h.claim,
+              state: h.state,
+              remaining_count: h.remaining?.length || 0,
+            })),
+            effects: (gate.effects || []).map(compactEffect),
+          }
+        : gate
       return pageSections(
         {
-          ...gate,
+          ...gateBody,
           view,
           verification_mode: 'full_content',
           source_checkpoint: s.origin?.checkpoint_id || null,
@@ -958,6 +1002,7 @@ export function createService(settings) {
     if (tool === 'review' && a.action === 'boundary') return boundaryReview(s, t, a, g, env, basis)
     if (tool === 'review') return review(s, t, a, env, g)
     if (tool === 'task' && a.action === 'create') return createTask(s, a, env, g)
+    if (tool === 'task' && a.action === 'prune_expired') return pruneExpiredTasks(s, a, env)
     if (tool === 'claim') {
       ensure(t, 'UNKNOWN_TASK', '请选取要领取的任务')
       const view =
@@ -1030,6 +1075,7 @@ export function createService(settings) {
       )
       const c = appendDelta(s, beforeGraph, g, t, env.actor, required(a.reason, 'reason'), l, {
         budget: env.budget,
+        isolate_git_drift: Boolean(a.isolate_git_drift),
       })
       ensure(
         !c?.initial.some((x) => x.type === 'unobserved'),
@@ -1075,6 +1121,7 @@ export function createService(settings) {
         after_checkpoint: after?.checkpoint_id || null,
         affected_count: c?.affected_count || 0,
         changes: c?.initial || [],
+        pre_existing_git: c?.pre_existing_git || [],
         transitions: c?.transitions || [],
         basis_id: decisionBasis(s, g, t),
       }
@@ -1095,7 +1142,13 @@ export function createService(settings) {
       s.plans[plan.id] = plan
       t.watch = distinct([...t.watch, ...plan.paths, ...plan.predictions])
       t.rev++
-      return { ...version(t), plan_id: plan.id, predictions: plan.predictions, incomplete: q.incomplete }
+      return {
+        ...version(t),
+        plan_id: plan.id,
+        predictions: plan.predictions,
+        incomplete: q.incomplete,
+        basis_id: decisionBasis(s, g, t),
+      }
     }
     if (tool === 'evidence' || a.action === 'complete') {
       ensure(
@@ -1108,10 +1161,10 @@ export function createService(settings) {
       if (['pass', 'finish'].includes(a.action) && a.result !== 'fail')
         ensure(!s.unsettled.length, 'PENDING_REPLAY', '请先重放未完成的影响传播')
       if (['start', 'finish', 'reissue'].includes(a.action))
-        return { ...version(t), ...verificationJob(s, t, a, g, env) }
+        return { ...version(t), ...verificationJob(s, t, a, g, env), basis_id: decisionBasis(s, g, t) }
       const answer = recordProof(s, t, a, g, env.actor)
       confirmRetirement(s, t, a, answer, env, g, l)
-      return { ...answer, ...version(t) }
+      return { ...answer, ...version(t), basis_id: decisionBasis(s, g, t) }
     }
     if (tool === 'task') {
       const gate = evaluate(s, g, t, {
@@ -1149,6 +1202,18 @@ export function createService(settings) {
       const available = new Set(paths)
       const edges = g.edges.filter((e) => available.has(e.from) && available.has(e.to))
       const history = l ? l.history({ after: Math.max(0, s.seq - 200), limit: 200 }).items : []
+      const refusalInfo = l ? refusals(l.db, { limit: 500 }) : null
+      const roi = {
+        events_recorded: s.seq || 0,
+        changesets_recorded: (s.changesets || []).length,
+        cross_lang_contracts: edges.filter((e) => e.type === 'route' || e.type === 'contract').length,
+        verified_evidence: Object.values(s.evidence || {}).filter(
+          (e) => e.result === 'pass' && !e.revoked && !e.invalidated
+        ).length,
+        reopened_obligations: Object.values(s.obligations || {}).filter((o) => (o.generation || 1) > 1).length,
+        rejections_blocked: refusalInfo?.total ?? refusalInfo?.items?.length ?? 0,
+        runtime_blind_spot_files: Object.values(g.nodes).filter((n) => n.runtime_signals?.length).length,
+      }
       const requirements = Object.values(s.obligations).filter(
         (r) => (!t || r.task === t.task_id || r.task === s.project_id) && r.state !== 'closed'
       )
@@ -1158,6 +1223,7 @@ export function createService(settings) {
         exported_at: utc(),
         snapshot_id: g.snapshot_id,
         seq: s.seq,
+        roi,
         project: summary.project,
         sources: summary.sources,
         inventory: inventory(snap),

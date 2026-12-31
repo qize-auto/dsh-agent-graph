@@ -147,8 +147,15 @@ tool(
 )
 tool(
   'impact',
-  '以相对路径为起点，查多层下游消费者、上游依赖、测试与覆盖缺口。可指定单一起点的导出 symbol，或用 target 指定要解释的终点。',
-  { paths: list.min(1), symbol: value, target: value, priority: z.boolean().optional(), ...page },
+  '以相对路径为起点，查多层下游消费者、上游依赖、测试与覆盖缺口。可指定单一起点的导出 symbol，或用 target 指定要解释的终点。focus=true 或 priority=true 返回去噪后的高置信焦点清单 focused。',
+  {
+    paths: list.min(1),
+    symbol: value,
+    target: value,
+    priority: z.boolean().optional(),
+    focus: z.boolean().optional(),
+    ...page,
+  },
   true
 )
 tool('plan', 'draft 推演影响。save 绑定任务与原因，记录预期范围，计划本身不抵消待办。', {
@@ -158,15 +165,21 @@ tool('plan', 'draft 推演影响。save 绑定任务与原因，记录预期范�
   symbol: value,
   ...page,
 })
-tool('changes', '比较现场与已登记、首次或任务基线。record 持久化本轮差异，追加义务并重新打开过期复核。', {
+tool('changes', '比较现场与已登记、首次或任务基线。record 持久化本轮差异，追加义务并重新打开过期复核。isolate_git_drift=true 可自动分离任务外历史 Git 提交漂移。', {
   action: action('diff', 'record', 'replay'),
   batch_size: count.min(1).max(500).optional(),
   full: z.boolean().optional(),
+  isolate_git_drift: z.boolean().optional(),
   compare: action('initial', 'task', 'latest'),
   ...feature,
   ...page,
 })
-tool('omissions', '查计划遗漏、未触及范围、重新打开的义务以及无法判明的对象。', page, true)
+tool(
+  'omissions',
+  '查计划遗漏、未触及范围、重新打开的义务以及无法判明的对象。支持 compact=true 输出精简摘要。',
+  { ...page, compact: z.boolean().optional() },
+  true
+)
 tool(
   'task',
   'create 新建带目标、验收条件和范围的任务。后续变动传 project_id、task_id、task_rev、lease_epoch、op_id。complete 还需当前 gate 的 basis。',
@@ -187,7 +200,8 @@ tool(
       'cancel',
       'block',
       'resume',
-      'complete'
+      'complete',
+      'prune_expired'
     ),
     goal: value,
     paths,
@@ -202,6 +216,7 @@ tool(
     ack: paths,
     supersedes: paths,
     topic: value,
+    active_only: z.boolean().optional(),
   }
 )
 tool('claim', '按版本领取、续租、释放或扩展资源。旧代次失效。', {
@@ -239,7 +254,12 @@ tool(
     ...page,
   }
 )
-tool('gate', '按当前快照检查整体收敛，返回未结原因及 basis_id。只读，结果受 scope 限制。', page, true)
+tool(
+  'gate',
+  '按当前快照检查整体收敛，返回未结原因及 basis_id。只读，结果受 scope 限制。支持 compact=true 输出精简摘要。',
+  { ...page, compact: z.boolean().optional() },
+  true
+)
 tool(
   'handoff',
   'offer 指定 to、next 并保存检查点。接收人 resume 后将实际已读的 must_read 标识传给 ack，basis 传 impact_state.basis_id。',

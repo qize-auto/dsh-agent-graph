@@ -12,6 +12,7 @@ export function version(t) {
     status: t.status,
     owner: t.owner,
     expires_at: t.until ? new Date(t.until).toISOString() : null,
+    expired: Boolean(t.status === 'active' && t.until && t.until <= Date.now()),
   }
 }
 const instruction = (t, kind, text, supersedes = []) => {
@@ -203,6 +204,9 @@ export function updateTask(s, t, a, env, gate, graph) {
   return { ...version(t), disposition: t.disposition || null }
 }
 
+const sharedAppendDocs = /(?:^|\/)(?:work_log|changelog|history|release_notes|patrol_[^/]+)\.md$/i
+export const isSharedAppendDoc = (p) => sharedAppendDocs.test(String(p || '').replaceAll('\\', '/'))
+
 function overlaps(a, b) {
   const normalize = (x) =>
     process.platform === 'win32' ? x.normalize('NFC').toLowerCase() : x.normalize('NFC')
@@ -212,14 +216,30 @@ export function checkScope(s, t, paths) {
   for (const k of paths) ensure(!t.protected.some((p) => overlaps(p, k)), 'PROTECTED_WRITE', '命中受保护的资源')
   for (const other of Object.values(s.tasks)) {
     if (other.task_id === t.task_id || (!active(other) && !other.offer && !other.reserved)) continue
-    for (const [wanted, held] of [
-      [paths, other.scope],
-      [t.resources || [], other.resources || []],
+    for (const [wanted, held, allowShared] of [
+      [paths, other.scope, true],
+      [t.resources || [], other.resources || [], false],
     ]) {
-      const hit = wanted.find((p) => held.some((k) => overlaps(p, k)))
+      const hit = wanted.find(
+        (p) => !(allowShared && isSharedAppendDoc(p)) && held.some((k) => !(allowShared && isSharedAppendDoc(k)) && overlaps(p, k))
+      )
       ensure(!hit, 'WRITE_CONFLICT', '其他任务已持有重叠资源', { task: other.task_id, resource: hit })
     }
   }
+}
+export function pruneExpiredTasks(s, a, env) {
+  const now = Date.now()
+  const pruned = []
+  for (const t of Object.values(s.tasks)) {
+    if (t.status !== 'active' || !t.until || t.until > now || t.offer) continue
+    t.status = 'paused'
+    t.until = 0
+    t.rev++
+    t.notes.push(a.reason || `租约过期由 ${env.actor} 归档为 paused`)
+    pruned.push(version(t))
+  }
+  const remaining_active = Object.values(s.tasks).filter((t) => t.status === 'active' && active(t)).length
+  return { pruned_count: pruned.length, pruned_tasks: pruned, remaining_active }
 }
 export function claim(s, t, a, env, view) {
   ensure(t.rev === a.task_rev, 'STALE_REVISION', '任务修订已变化')

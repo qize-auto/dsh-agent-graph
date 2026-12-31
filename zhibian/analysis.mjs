@@ -11,13 +11,24 @@ export function analyze(scan, options = {}) {
   const nodes = Object.create(null)
   const docs = []
   for (const f of scan.files) {
+    const testFile = isTest(f.rel)
+    const runtimeSignals = []
+    if (f.scope === 'text' && !testFile && f.size <= 1_048_576 && /\.(?:py|[cm]?[jt]sx?)$/i.test(f.rel)) {
+      if (/\b(?:importlib\.import_module|__import__|getattr\s*\(|exec\s*\(|eval\s*\()/.test(f.content))
+        runtimeSignals.push('runtime_reflection')
+      if (/\b(?:WebSocket|broadcast|redis\.publish|KafkaProducer|celery|pika\.)/i.test(f.content))
+        runtimeSignals.push('async_messaging')
+      if (/\b(?:CREATE\s+TABLE|ALTER\s+TABLE|DROP\s+TABLE)\b/i.test(f.content))
+        runtimeSignals.push('sql_schema')
+    }
     nodes[f.rel] = {
       path: f.rel,
       hash: f.hash,
       scope: f.scope,
       mode: f.mode,
       size: f.size,
-      test: isTest(f.rel),
+      test: testFile,
+      ...(runtimeSignals.length ? { runtime_signals: runtimeSignals } : {}),
     }
     if (f.scope === 'text' && /\.mdx?$/i.test(f.rel)) {
       const title = safeLabel(f.content.match(/^#\s+(.+)$/m)?.[1])
@@ -162,6 +173,88 @@ function restrictSymbol(index, root, symbol) {
   }
   return { incoming, outgoing: index.outgoing }
 }
+function detectRuntimeBlindSpots(graph, paths) {
+  const adviceByKind = {
+    dynamic_import: '包含动态导入，需通过运行时测试核验目标模块',
+    runtime_reflection: '包含动态反射/动态执行（getattr/importlib/eval），静态依赖图无法穷尽调用目标',
+    async_messaging: '包含异步事件/消息总线/WebSocket 广播，需联调测试核验消费端协议',
+    sql_schema: '包含 SQL 表结构 DDL，需结合数据库迁移与读写回归核验',
+  }
+  const spots = []
+  const dynamicFiles = new Set((graph.gaps || []).filter((g) => g.kind === 'dynamic').map((g) => g.path))
+  for (const p of paths) {
+    if (dynamicFiles.has(p)) {
+      spots.push({ path: p, kind: 'dynamic_import', advice: adviceByKind.dynamic_import })
+    }
+    for (const sig of graph.nodes[p]?.runtime_signals || []) {
+      spots.push({ path: p, kind: sig, advice: adviceByKind[sig] || '需运行时核验' })
+    }
+  }
+  return spots
+}
+function focusDownstream(graph, index, roots, downstream) {
+  const rootSet = new Set(roots)
+  const rootTokens = new Set(
+    roots.flatMap((r) =>
+      r
+        .replace(/\.[^.]+$/, '')
+        .split(/[/_.\-]+/)
+        .map((w) => w.toLowerCase())
+        .filter((w) => w.length >= 3 && !['app', 'src', 'api', 'backend', 'frontend', 'components', 'practical', 'chanlun', 'core', 'main', 'index', 'routes'].includes(w))
+    )
+  )
+  const hubs = new Set()
+  for (const p of Object.keys(graph.nodes)) {
+    if (rootSet.has(p)) continue
+    const inc = (index.incoming.get(p) || []).length
+    const out = (index.outgoing.get(p) || []).length
+    if ((inc >= 8 && out >= 8) || inc + out >= 22) hubs.add(p)
+  }
+  const routeConsumers = new Set(
+    downstream
+      .filter((d) => d.causes.some((c) => c.type === 'route' || c.type === 'contract'))
+      .map((d) => d.path)
+  )
+  const tokenMatch = (p) => {
+    const lower = p.toLowerCase()
+    for (const tok of rootTokens) if (lower.includes(tok)) return true
+    return false
+  }
+  const focused = []
+  for (const d of downstream) {
+    const hasContractOrRoute = d.causes.some((c) => c.type === 'route' || c.type === 'contract')
+    if (d.distance === 1) {
+      focused.push({ path: d.path, distance: d.distance, hard: d.hard, tier: 'direct', via: d.via })
+      continue
+    }
+    if (hasContractOrRoute) {
+      focused.push({ path: d.path, distance: d.distance, hard: d.hard, tier: 'contract_or_route', via: d.via })
+      continue
+    }
+    if (tokenMatch(d.path) && d.distance <= 3) {
+      focused.push({ path: d.path, distance: d.distance, hard: d.hard, tier: 'domain_match', via: d.via })
+      continue
+    }
+    if (d.distance === 2 && !hubs.has(d.via)) {
+      focused.push({ path: d.path, distance: d.distance, hard: d.hard, tier: 'non_hub_2hop', via: d.via })
+      continue
+    }
+    if (!hubs.has(d.path)) {
+      const bridgeEdges = (index.outgoing.get(d.path) || []).filter((e) => routeConsumers.has(e.to))
+      const matchedEdge = bridgeEdges.find((e) => (e.names || []).some((n) => tokenMatch(n)))
+      if (matchedEdge) {
+        focused.push({
+          path: d.path,
+          distance: d.distance,
+          hard: d.hard,
+          tier: 'route_or_type_consumer',
+          via: matchedEdge.to,
+        })
+      }
+    }
+  }
+  return { focused, hubs: [...hubs].sort() }
+}
 export function impact(graph, roots, options = {}) {
   const keys = distinct(roots)
   ensure(keys.length > 0, 'INVALID_INPUT', '至少指定一个起点')
@@ -170,6 +263,8 @@ export function impact(graph, roots, options = {}) {
   const all = indexEdges(graph)
   const index = options.symbol ? restrictSymbol(all, keys[0], options.symbol) : all
   const { downstream, incomplete } = track(index, keys, options)
+  const focusPack = options.priority || options.focus ? focusDownstream(graph, index, keys, downstream) : null
+  const runtime_blind_spots = detectRuntimeBlindSpots(graph, distinct([...keys, ...downstream.map((d) => d.path)]))
   const upstream = keys.flatMap((k) =>
     (index.outgoing.get(k) || []).map((e) => ({
       path: e.to,
@@ -184,6 +279,9 @@ export function impact(graph, roots, options = {}) {
   return {
     roots: keys,
     reading_order: options.priority ? readingOrder(graph, index, keys, downstream) : undefined,
+    focused: focusPack?.focused,
+    hubs: focusPack?.hubs,
+    runtime_blind_spots,
     downstream,
     upstream,
     trace,

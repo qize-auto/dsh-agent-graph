@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
@@ -35,6 +36,7 @@ const flags = [
   'interval',
   'rounds',
   'reason',
+  'default-root',
 ]
 const options = Object.fromEntries(
   [...flags, 'port', 'projects', 'aws', 'storage', 'key', 'replica', 'max-chunks'].map((k) => [
@@ -48,6 +50,9 @@ const usage = [
   '  zhibian inspect <工程路径>',
   '  zhibian config --root <目录> [--identity <主体>] [--state <外置目录>]',
   '  zhibian mcp --root <目录> [--mode inspect|local] [--contracts <规则文件>]',
+  '  zhibian mcp-auto [--identity <主体>] [--mode inspect|local] [--default-root <兜底目录>]',
+  '  zhibian init [--root <目录>] [--identity <主体>] [--state <外置目录>]',
+  '  zhibian status [--root <目录>] [--state <外置目录>] [--contracts <规则文件>]',
   '  zhibian call <工具名> --root <目录> [--json <对象> | --stdin]',
   '  zhibian client-key --out <全新凭据.token>。使用 --run-key <凭据文件> 绑定持有客户端。',
   '  独立 Git 工作树另需 --git-common <主仓库的 Git 公共目录>。',
@@ -110,6 +115,40 @@ function config(env, values) {
   if (values.ttl) args.push('--ttl', String(env.ttl))
   return { mcpServers: { zhibian: { command: process.execPath, args } } }
 }
+function findGitRoot(startDir) {
+  if (!startDir) return ''
+  let cur = path.resolve(startDir)
+  while (true) {
+    if (fs.existsSync(path.join(cur, '.git'))) return cur
+    const parent = path.dirname(cur)
+    if (parent === cur) return ''
+    cur = parent
+  }
+}
+function autoResolveValues(values) {
+  const resolvedRoot =
+    values.root ||
+    process.env.ZHIBIAN_ROOT ||
+    findGitRoot(process.cwd()) ||
+    values['default-root'] ||
+    process.env.ZHIBIAN_DEFAULT_ROOT ||
+    process.cwd()
+  const repoName = path.basename(path.resolve(resolvedRoot)) || 'default'
+  const resolvedState =
+    values.state || process.env.ZHIBIAN_STATE || path.join(os.homedir(), '.zhibian', 'local', repoName)
+  const autoContracts = path.join(resolvedRoot, 'tools', 'zhibian.json')
+  const resolvedContracts =
+    values.contracts ||
+    process.env.ZHIBIAN_CONTRACTS ||
+    (fs.existsSync(autoContracts) ? autoContracts : undefined)
+  return {
+    ...values,
+    root: resolvedRoot,
+    state: resolvedState,
+    identity: values.identity || process.env.ZHIBIAN_IDENTITY || 'agent',
+    ...(resolvedContracts ? { contracts: resolvedContracts } : {}),
+  }
+}
 async function main() {
   const {
     values,
@@ -141,14 +180,22 @@ async function main() {
     return write(await (action === 'doctor' ? doctor() : demo()))
   }
   ensure(
-    ['mcp', 'config', 'inspect', 'call', 'watch', 'http', 'report'].includes(action) && !rest.length,
+    ['mcp', 'mcp-auto', 'init', 'status', 'config', 'inspect', 'call', 'watch', 'http', 'report'].includes(
+      action
+    ) && !rest.length,
     'INVALID_INPUT',
     '使用 --help 查看命令'
   )
-  if (action === 'inspect' && arg && !values.root) values.root = arg
-  else ensure(action === 'call' ? arg : !arg, 'INVALID_INPUT', '请输入正确的工具或目录')
-  const mode = ['inspect', 'report'].includes(action) ? 'inspect' : values.mode || 'local'
-  const ttl = Number(values.ttl ?? 1800)
+  const resolvedValues = ['mcp-auto', 'init', 'status'].includes(action)
+    ? autoResolveValues({ ...values, ...(arg && !values.root ? { root: arg } : {}) })
+    : values
+  if (action === 'inspect' && arg && !resolvedValues.root) resolvedValues.root = arg
+  else if (!['mcp-auto', 'init', 'status'].includes(action))
+    ensure(action === 'call' ? arg : !arg, 'INVALID_INPUT', '请输入正确的工具或目录')
+  const mode = ['inspect', 'report', 'status'].includes(action)
+    ? 'inspect'
+    : resolvedValues.mode || 'local'
+  const ttl = Number(resolvedValues.ttl ?? 1800)
   ensure(
     ['local', 'inspect'].includes(mode) && Number.isSafeInteger(ttl) && ttl >= 5 && ttl <= 86400,
     'INVALID_INPUT',
@@ -156,37 +203,93 @@ async function main() {
   )
   if (action === 'http') {
     const { startHttp } = await import('./http.mjs')
-    const handle = await startHttp({ ...values, mode, ttl })
+    const handle = await startHttp({ ...resolvedValues, mode, ttl })
     process.once('SIGINT', handle.close)
     process.once('SIGTERM', handle.close)
     return write({ url: handle.url, authentication: 'bearer', scope: 'loopback' })
   }
   ensure(
-    !values.projects || ['mcp', 'config', 'call'].includes(action),
+    !resolvedValues.projects || ['mcp', 'config', 'call'].includes(action),
     'INVALID_INPUT',
     '项目清单支持 mcp、config 和 call'
   )
-  const api = createEndpoint({ ...values, mode, ttl, host: action === 'mcp' ? 'mcp-stdio' : 'cli' })
-  if (action === 'mcp') return (await import('./mcp.mjs')).start(api)
+  const api = createEndpoint({
+    ...resolvedValues,
+    mode,
+    ttl,
+    host: ['mcp', 'mcp-auto'].includes(action) ? 'mcp-stdio' : 'cli',
+  })
+  if (action === 'mcp' || action === 'mcp-auto') return (await import('./mcp.mjs')).start(api)
   try {
-    if (action === 'report') return write((await import('./report.mjs')).writeReport(api, values))
+    if (action === 'init') {
+      const { doctor } = await import('./diagnostics.mjs')
+      const doc = await doctor()
+      const opened = await invoke(api, 'open', { mode: 'inspect' })
+      const universalArgs = [cli, 'mcp-auto', '--identity', resolvedValues.identity]
+      return write({
+        version: VERSION,
+        doctor: { ok: doc.sqlite_write && doc.git.available, node: doc.node, python: doc.python.available, tools: doc.tools },
+        project: {
+          root: resolvedValues.root,
+          state: resolvedValues.state,
+          contracts: resolvedValues.contracts || null,
+          registered: opened.registered,
+          total_files: opened.inventory.total,
+          gap_count: opened.inventory.gap_count,
+        },
+        client_configs: {
+          antigravity_or_cursor_json: {
+            mcpServers: { zhibian: { command: process.execPath, args: universalArgs } },
+          },
+          codex_toml: `[mcp_servers.zhibian]\ncommand = '${process.execPath}'\nargs = [${universalArgs.map((x) => `'${x}'`).join(', ')}]\nstartup_timeout_sec = 120`,
+        },
+      })
+    }
+    if (action === 'status') {
+      const rep = api.report(resolvedValues.task)
+      const tasks = rep.registered ? (await invoke(api, 'task', { action: 'list' })).tasks : []
+      const taskSummary = {
+        total: tasks.length,
+        active_live: tasks.filter((x) => x.status === 'active' && !x.expired).length,
+        active_expired: tasks.filter((x) => x.status === 'active' && x.expired).length,
+        done: tasks.filter((x) => x.status === 'done').length,
+        paused: tasks.filter((x) => x.status === 'paused').length,
+      }
+      return write({
+        version: VERSION,
+        title: rep.title,
+        root: resolvedValues.root,
+        state: resolvedValues.state,
+        registered: rep.registered,
+        snapshot_id: rep.snapshot_id,
+        files: rep.inventory.total,
+        gaps: rep.inventory.gap_count,
+        gate_status: rep.gate.status,
+        global_status: rep.gate.global,
+        required: rep.gate.counts.required,
+        hints: rep.gate.counts.hints,
+        tasks: taskSummary,
+        roi: rep.roi,
+      })
+    }
+    if (action === 'report') return write((await import('./report.mjs')).writeReport(api, resolvedValues))
     if (action === 'watch') {
       const control = new AbortController()
       process.once('SIGINT', () => control.abort())
       process.once('SIGTERM', () => control.abort())
       const { observe } = await import('./observer.mjs')
-      return write(await observe(api, { ...values, task_id: values.task, signal: control.signal }, write))
+      return write(await observe(api, { ...resolvedValues, task_id: resolvedValues.task, signal: control.signal }, write))
     }
-    if (action === 'config') return write(config(api.env, values))
+    if (action === 'config') return write(config(api.env, resolvedValues))
     return write(
-      await invoke(api, action === 'inspect' ? 'open' : arg, action === 'inspect' ? {} : jsonInput(values))
+      await invoke(api, action === 'inspect' ? 'open' : arg, action === 'inspect' ? {} : jsonInput(resolvedValues))
     )
   } finally {
     api.close()
   }
 }
 main().catch((error) => {
-  const stream = process.argv[2] === 'mcp' ? process.stderr : process.stdout
+  const stream = ['mcp', 'mcp-auto'].includes(process.argv[2]) ? process.stderr : process.stdout
   stream.write(JSON.stringify(failure(error)) + '\n')
   process.exitCode = 2
 })

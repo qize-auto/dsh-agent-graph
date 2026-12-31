@@ -341,7 +341,7 @@ export function scan(root, options = {}) {
         if (sensitiveText(text ? content : bytes.toString('utf8'), text ? rel : '')) {
           f.scope = 'restricted'
           meta()
-          if (text && /\.(?:[cm]?[jt]sx?|pyi?|vue|svelte)$/i.test(rel)) {
+          if (!generated && text && /\.(?:[cm]?[jt]sx?|pyi?|vue|svelte)$/i.test(rel)) {
             f.imports = restrictedImports(rel, content, options)
             gaps.push({ path: rel, kind: 'restricted_source' })
           }

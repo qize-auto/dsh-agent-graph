@@ -35,3 +35,19 @@ test('redacted provider stays visible to known consumers; credentials and non-so
   const raw = fs.readFileSync(path.join(state, 'zhibian.sqlite'))
   assert.ok(!raw.includes('example_secret_value'))
 })
+test('generated dist bundles matching sensitive patterns stay restricted without emitting restricted_source gaps', async (t) => {
+  const { client, state } = sandbox(t, {
+    'src/app.js': 'export const ok = 1',
+    'dist/index.js': 'const fake="example_bundle_secret_value";const token="example_bundle_secret_value";',
+  })
+  const a = client()
+  const opened = await a.enroll()
+  assert.equal(
+    opened.inventory.gaps.some((g) => g.path === 'dist/index.js' && g.kind === 'restricted_source'),
+    false
+  )
+  await assert.rejects(a.request('read', { section: 'file', path: 'dist/index.js' }), /OUT_OF_SCOPE/)
+  a.close()
+  const raw = fs.readFileSync(path.join(state, 'zhibian.sqlite'))
+  assert.ok(!raw.includes('example_bundle_secret_value'))
+})

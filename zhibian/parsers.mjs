@@ -681,6 +681,87 @@ export function parseFiles(files, options, gaps) {
     }
   }
   analyzeLanguages(files, options, add, issue, symbols)
+  // Auto-infer cross-language schema/DTO contracts between Python models/routes and TypeScript interfaces/types.
+  {
+    const genericTypes = new Set([
+      'Config',
+      'State',
+      'Error',
+      'Result',
+      'Entry',
+      'Model',
+      'Options',
+      'Params',
+      'Props',
+      'Response',
+      'Request',
+      'Item',
+      'Record',
+      'Status',
+      'Payload',
+    ])
+    const tsTypesByName = new Map()
+    const pyClassesByName = new Map()
+    for (const f of files) {
+      if (f.scope !== 'text' || f.size > 1_048_576) continue
+      if (/\.(?:ts|tsx)$/i.test(f.rel)) {
+        for (const m of f.content.matchAll(/\bexport\s+(?:interface|type)\s+([A-Z][A-Za-z0-9_]{3,})\b/g)) {
+          const name = m[1]
+          if (genericTypes.has(name)) continue
+          if (!tsTypesByName.has(name)) tsTypesByName.set(name, new Set())
+          tsTypesByName.get(name).add(f.rel)
+        }
+      } else if (PY.test(f.rel) && !/(^|\/)test_[^/]+\.py$|_test\.py$/i.test(f.rel)) {
+        for (const m of f.content.matchAll(/^\s*class\s+([A-Z][A-Za-z0-9_]{3,})\s*\(/gm)) {
+          const name = m[1]
+          if (genericTypes.has(name)) continue
+          if (!pyClassesByName.has(name)) pyClassesByName.set(name, new Set())
+          pyClassesByName.get(name).add(f.rel)
+        }
+      }
+    }
+    for (const [name, tsFiles] of tsTypesByName) {
+      const pyFiles = pyClassesByName.get(name)
+      if (!pyFiles) continue
+      for (const tsFile of tsFiles) {
+        for (const pyFile of pyFiles) {
+          add(tsFile, pyFile, 'contract', 1, 'auto_schema:' + name, false, [name])
+        }
+      }
+    }
+    // Bridge route-calling TS files (e.g. api.ts) to imported TS type definition files (e.g. types.ts)
+    const routeEdgesByCaller = new Map()
+    const tsTypeImportsByCaller = new Map()
+    for (const e of edges) {
+      if (e.type === 'route') {
+        if (!routeEdgesByCaller.has(e.from)) routeEdgesByCaller.set(e.from, [])
+        routeEdgesByCaller.get(e.from).push(e)
+      } else if (e.type === 'imports' && /\.(?:ts|tsx)$/i.test(e.from) && /types?\.(?:ts|tsx)$/i.test(e.to)) {
+        if (!tsTypeImportsByCaller.has(e.from)) tsTypeImportsByCaller.set(e.from, [])
+        tsTypeImportsByCaller.get(e.from).push(e)
+      }
+    }
+    for (const [caller, rEdges] of routeEdgesByCaller) {
+      const tEdges = tsTypeImportsByCaller.get(caller)
+      if (!tEdges?.length) continue
+      for (const re of rEdges) {
+        const routeTokens = (re.reason || '')
+          .toLowerCase()
+          .split(/[^a-z0-9]+/)
+          .filter((w) => w.length >= 4 && !['http', 'https', 'post', 'delete', 'patch', 'index', 'list', 'data', 'info', 'item', 'items', 'status'].includes(w))
+        if (!routeTokens.length) continue
+        for (const te of tEdges) {
+          const matchedNames = (te.names || []).filter((n) => {
+            const nl = n.toLowerCase()
+            return routeTokens.some((tok) => nl.includes(tok))
+          })
+          if (matchedNames.length) {
+            add(te.to, re.to, 'contract', 1, 'auto_route_type:' + matchedNames.slice(0, 3).join(','), false, matchedNames.slice(0, 8))
+          }
+        }
+      }
+    }
+  }
   for (const e of options.contracts || []) {
     if (!fileByPath.has(e.from) || !fileByPath.has(e.to)) {
       issue(e.from, 'missing_contract_endpoint', 1, e.to)

@@ -294,12 +294,21 @@ function overview() {
     true
   )
   const stats = box(screen, 'metrics')
-  for (const [key, num] of [
+  const metricItems = [
     ['项目文件', data.inventory.total],
     ['依赖关系', data.edges.length],
     ['必要检查', g.counts.required],
     ['覆盖缺口', data.gaps.length],
-  ]) {
+  ]
+  if (data.roi) {
+    metricItems.push(
+      ['跨端路由/契约', data.roi.cross_lang_contracts],
+      ['硬拦截次数', data.roi.rejections_blocked],
+      ['已核实证据', data.roi.verified_evidence],
+      ['自动重开次数', data.roi.reopened_obligations]
+    )
+  }
+  for (const [key, num] of metricItems) {
     const c = box(stats, 'metric')
     text(c, 'span', key)
     text(c, 'strong', num.toLocaleString(), num && key === '必要检查' ? 'pending' : '')

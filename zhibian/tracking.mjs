@@ -76,6 +76,36 @@ export function invalidateReviews(s) {
 export function appendDelta(s, before, after, task, actor, reason, db, options = {}) {
   if (before.snapshot_id === after.snapshot_id && before.graph_version === after.graph_version) return null
   const delta = changes(before, after, options)
+  const preExistingGit = []
+  if (options.isolate_git_drift && task && !options.existing) {
+    const workingPaths = new Set(delta.initial.filter((x) => !x.layer).map((x) => x.path))
+    const inScope = (p) => !task.scope.length || task.scope.some((k) => matches(k, p))
+    const keptInitial = []
+    const isolatedRoots = new Set()
+    for (const ev of delta.initial) {
+      if (ev.layer && !workingPaths.has(ev.path) && !inScope(ev.path)) {
+        preExistingGit.push(ev)
+        isolatedRoots.add(ev.path)
+      } else {
+        keptInitial.push(ev)
+      }
+    }
+    if (preExistingGit.length) {
+      delta.initial = keptInitial
+      delta.roots = delta.roots.filter((r) => !isolatedRoots.has(r) || workingPaths.has(r))
+      delta.affected = delta.affected
+        .map((item) => {
+          const remainingCauses = item.causes.filter((c) => !isolatedRoots.has(c.root) || workingPaths.has(c.root))
+          if (!remainingCauses.length) return null
+          return {
+            ...item,
+            causes: remainingCauses,
+            roots: item.roots.filter((r) => !isolatedRoots.has(r) || workingPaths.has(r)),
+          }
+        })
+        .filter(Boolean)
+    }
+  }
   if (options.recovery || options.existing?.recovery) {
     for (const change of delta.initial) if (change.type === 'deleted') change.type = 'recovery_absent'
     for (const item of delta.affected)
@@ -97,6 +127,7 @@ export function appendDelta(s, before, after, task, actor, reason, db, options =
     task: own,
     reason,
     initial: delta.initial,
+    pre_existing_git: preExistingGit,
     roots: delta.roots,
     transitions: delta.transitions,
     affected_count: delta.affected.length,
