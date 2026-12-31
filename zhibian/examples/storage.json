@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "provider": "s3",
+  "bucket": "replace-me",
+  "account": "000000000000",
+  "region": "us-east-1",
+  "profile": "readonly-auditor",
+  "require_until": "2032-12-31T00:00:00Z",
+  "objects": [
+    {
+      "name": "manifest.json",
+      "key": "project/backup/manifest.json",
+      "version_id": "REPLACE_ME"
+    },
+    {
+      "name": "zhibian.sqlite",
+      "key": "project/backup/zhibian.sqlite",
+      "version_id": "REPLACE_ME"
+    }
+  ]
+}

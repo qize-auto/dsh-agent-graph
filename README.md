@@ -1,204 +1,103 @@
-# dsh-agent-graph
+# Zhibian
 
-**A project artifact graph and consistency gate for DeepSeek Harness.**
-It tracks what an AI agent changed, what depends on it, what has been re-verified, and
-what is still open — so long tasks cannot silently finish on stale premises.
+Trace a code change from the **first edit** to the **tests that cover it**.
 
-[![CI](https://github.com/qize-auto/dsh-agent-graph/actions/workflows/ci.yml/badge.svg)](https://github.com/qize-auto/dsh-agent-graph/actions/workflows/ci.yml)
+[![Cross-platform tests](https://github.com/qize-auto/dsh-agent-graph/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/qize-auto/dsh-agent-graph/actions/workflows/ci.yml)
+[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A524.15.0-28744B)](https://nodejs.org/)
+[![License](https://img.shields.io/badge/license-MIT-315B85)](LICENSE)
 
-> **What this is:** an external consistency layer for agent work.
-> **What this is not:** a correctness prover, a replacement for tests, or a claim that
-> the agent's code is logically correct.
+Zhibian is a local code analysis server for developers and AI coding agents. It connects to your editor over the Model Context Protocol (MCP). You can also run it directly from a terminal.
 
-## The problem
+Suppose you rename a field in a Python response model. Which TypeScript clients still read the old name? Which tests exercise those clients? Zhibian follows imports, HTTP routes and data contracts, then shows where static analysis runs out of evidence. If another agent takes over, it can pick up the review from the same snapshot.
 
-LLM agents execute linearly: A → B → C. When a premise changes at C, the agent rarely
-returns to A/B to re-check the artifacts that depended on it. The failure is not "the model
-forgot a file"; it is that the agent has no shared, auditable state for premises,
-dependents, and evidence.
+[Quick start](#quick-start) · [Connect your editor](#connect-your-editor) · [Agent guide](zhibian/AGENT-GUIDE.md) · [Operations](zhibian/OPERATIONS.md) · [Changelog](CHANGELOG.md)
 
-This plugin adds that state:
+![An offline Zhibian report showing a sample code change, its dependencies and outstanding checks](docs/review.png)
 
-- a per-project artifact graph;
-- change and actor attribution;
-- staleness propagation through reverse dependencies;
-- a completion gate with a Host-level guard;
-- evidence records and version locks for audit;
-- optional leases and changesets for multi-agent work.
-
-## Status
-
-- `0.1.0` public snapshot.
-- Core tests, synthetic evaluation, stress test and test-mapping checks pass locally.
-- Real-repository evaluation improves impact coverage over a linear baseline, but the
-  plugin is still a consistency aid, not a proven productivity multiplier.
-- A human A/B study has **not** been completed. Do not cite one.
-
-## Features
-
-### Graph and indexing
-- **One graph per project.** A project is the Session working directory. Graphs live under
-  `<DSH_HOME>/agent-graph/projects/<project_id>/` and are created automatically.
-- Text files and common media assets are hashed and classified as
-  `doc / config / data / code / asset / media / claim`.
-- Default bounds: 900 files, 256 KiB per text file, 32 MiB per indexing pass.
-
-### Dependency edges with provenance
-- JS/TS: `import`, `export … from`, dynamic `import()`, CommonJS `require`, `package.json`
-  `main`/`exports`.
-- Python: dotted imports, package re-exports, attribute uses, pytest fixtures.
-- Historical/observed: session read → write, test → source, declared links, inferred
-  path/basename mentions.
-- Every edge carries `provenance` and `confidence`. `inferred` edges are advisory and do
-  **not** block by default.
-
-### Staleness and completion gate
-- Changed files become `stale`; reverse dependents become stale and record the upstream
-  that invalidated them.
-- `gate()` returns `block / warn / pass`. A Host guard denies `present` and
-  `update_goal(action=complete)` while blocked.
-- `gateMode=audit` records what would be blocked without denying it.
-
-### Evidence and audit
-- `verify` records *why* a node is verified (test, typecheck, contract, differential,
-  human), not just a boolean.
-- `agent_graph_autoverify` runs the detected project test command and verifies stale nodes
-  only when tests pass.
-- Version lock snapshots node hashes/states and edges; audit reports content drift, state
-  drift and edge drift.
-
-### Multi-agent primitives
-- Actor/session attribution in the change ledger.
-- Advisory artifact leases with TTL (`agent_graph_claim`).
-- Changeset grouping and lock-conflict records.
-- Per-agent leases are advisory; they do not enforce filesystem writes.
-
-### Interfaces
-- **Ten agent tools:** `agent_graph_status`, `agent_graph_gate`, `agent_graph_impact`,
-  `agent_graph_query`, `agent_graph_verify`, `agent_graph_reindex`,
-  `agent_graph_evidence`, `agent_graph_autoverify`, `agent_graph_claim`,
-  `agent_graph_lock`.
-- **Loopback HTTP API** for the Web UI: overview, node, impact, history, diff, coverage,
-  review, activity, evidence, claims, version lock, autoverify.
-- **Web UI:** change-review view (default), 2D explorer, experimental 3D view.
-
-## How it works
-
-```text
-                 ┌────────────────────────────────────────────┐
-                 │              DSH session / agent           │
-                 └───────────────┬────────────────────────────┘
-                                 │ tools, fs events, turn brief
-                 ┌───────────────▼────────────────────────────┐
-                 │ Host adapter (lib/index.js)                 │
-                 │ tools · HTTP · guard · per-turn brief       │
-                 └───────────────┬────────────────────────────┘
-                                 │
-                 ┌───────────────▼────────────────────────────┐
-                 │ Core graph (lib/core/graph.js)              │
-                 │ index → edges → stale → gate → evidence     │
-                 │ version lock · leases · changesets          │
-                 └───────────────┬────────────────────────────┘
-                                 │
-                 ┌───────────────▼────────────────────────────┐
-                 │ <DSH_HOME>/agent-graph/projects/<id>/       │
-                 │ graph.json · changes.jsonl · evidence.jsonl │
-                 │ failures.jsonl · locks.json · version-lock  │
-                 └────────────────────────────────────────────┘
-```
+*An isolated example with 29 checks still open. The review queue shows why the change is blocked.*
 
 ## Quick start
 
-Requirements: Node.js 20.19+ or 22+, and a DSH profile with Cordis plugin support.
+Use **Node.js 24.15.0 or newer** with npm. Install Git for change analysis and Python 3 for Python parsing. Writes require SQLite 3.51.3 or newer. The environment check reports the version bundled with Node.js.
 
-```bash
-git clone https://github.com/qize-auto/dsh-agent-graph.git agent-graph-plugin
-cd agent-graph-plugin
-npm test            # core unit tests
-npm run eval        # synthetic A → B → C evaluation
-npm run stress      # 501-node / 900-edge stress run
-npm run check       # all of the above; real-repo checks are opt-in
+```sh
+git clone https://github.com/qize-auto/dsh-agent-graph.git
+cd dsh-agent-graph
+npm ci --prefix zhibian --ignore-scripts
+npm run doctor
+npm run demo
 ```
 
-Install as a local DSH bundle, then enable the `include:dsh-agent-graph` entry. Host code
-changes require toggling the plugin; client code changes require a page refresh.
+The demo uses a temporary project. One agent changes an input, a second agent checks six layers of dependent code, and the demo verifies that it can recover the original file in isolation.
 
-Optional real-repository evaluation (clones are not included):
+### Review your own changes
 
-```bash
-export AG_REAL_REPOS="/path/to/click;/path/to/koa;/path/to/pluggy"
-npm run check
+Run these commands from the clone. Replace `../my-app` with the path to your repository.
+
+```sh
+node zhibian/cli.mjs diff-impact --root ../my-app
+node zhibian/cli.mjs diff-impact --root ../my-app --base origin/main
 ```
 
-## Configuration
+The first command inspects local changes. The second compares against a Git reference in the target repository. Neither creates a project database.
 
-| Key | Default | Meaning |
-|---|---|---|
-| `enabled` | `true` | Turn the plugin on/off. |
-| `dataDir` | `""` | Graph storage root; empty means `<DSH_HOME or ~/.dsh>/agent-graph`. |
-| `maxFiles` | `900` | Maximum files indexed per project. |
-| `maxFileBytes` | `262144` | Skip text files larger than this. |
-| `maxTotalBytes` | `33554432` | Byte budget per indexing pass. |
-| `maxEdges` | `20000` | Maximum edges kept in one graph. |
-| `autoIndex` | `true` | Index on first use and refresh when files changed. |
-| `briefTokens` | `900` | Approximate per-turn brief budget. |
-| `gateMode` | `strict` | `strict` blocks; `audit` records what would be blocked. |
-| `blockOnInferred` | `false` | Also block on inferred-only staleness. |
-| `autoVerifyOnIdle` | `false` | Run detected tests on idle and auto-verify on success. |
+| Start with | What to check |
+| --- | --- |
+| A changed function | Follow imports and calls to downstream consumers. |
+| A route or schema | Check client requests, server handlers and inferred data contracts. |
+| A long list of matches | Start with the focused results, then review high-degree modules and runtime blind spots. |
+| An interrupted task | Resume the last checkpoint and inspect unresolved changes, tests and risks. |
 
-## Evaluation
+## Connect your editor
 
-Measured on three open-source repositories with real commit co-change as the proxy for
-"what a linear agent would miss". A linear agent sees only the trigger file; the graph is
-scored on whether it reopens the other files touched by the same commit.
-
-| Repository | Static edges | Coupled recall | Code-only recall | Inferred-only recall |
-|---|---:|---:|---:|---:|
-| `pallets/click` | 356 | 59.2% | **98.6%** | 0.7% |
-| `koajs/koa` | 91 | 85.6% | **92.7%** | 1.0% |
-| `pytest-dev/pluggy` | 71 | 92.4% | **94.8%** | 0.0% |
-
-Test mapping against real execution coverage (pluggy):
-
-| Level | Precision | Recall |
-|---|---:|---:|
-| test file → source | 100% | 93.2% |
-| test case → source | 56.0% | 92.4% |
-
-The second row is the important caveat: tests edges are a *hint about which tests may be
-affected*, not proof that a test executes a function. See [Evaluation](docs/EVALUATION.md).
-
-## Limitations
-
-- Static parsing is regex-based, not a full AST. Aliases, generated files, complex
-  monorepos and framework magic can be missed.
-- `inferred` edges are weak and never block by default.
-- The index window is bounded; very large repositories are partially indexed.
-- Media assets get a content hash, not perceptual/visual verification.
-- The Web UI strings are currently Chinese-first; English localization is a separate task.
-- No human A/B study has been completed.
-- The plugin is a consistency layer, not a security boundary.
-
-## Repository layout
-
-```text
-lib/core/graph.js     core graph, indexing, gate, evidence, locks, version lock
-lib/index.js          DSH Host adapter: tools, HTTP, events, guard
-lib/client.js         Web UI adapter: change review, 2D/3D graph, node detail
-lib/core/test.mjs     unit tests
-scripts/              evaluation, stress, coverage and report scripts
-docs/                 architecture, evaluation, security
+```sh
+node zhibian/cli.mjs init --root ../my-app --identity editor
 ```
 
-## Documentation
+Copy `client_configs.mcp_json` or `client_configs.codex_toml` into your client. The generated `mcp-auto` configuration follows the workspace supplied by the client. If the client does not advertise roots, verify its launch directory and project registry. For a fixed, read-only connection, use `node zhibian/cli.mjs config --root ../my-app --mode inspect --identity reader`.
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Evaluation](docs/EVALUATION.md)
-- [Security](docs/SECURITY.md)
-- [Contributing](CONTRIBUTING.md)
-- [Changelog](CHANGELOG.md)
+Try this prompt first.
 
-## License
+> Open this workspace in read-only mode. Confirm the project root, list the affected tests and explain which dependencies you could not resolve. Do not register the project or change files.
 
-MIT. See [LICENSE](LICENSE).
+| Profile | Tools | Best for |
+| --- | ---: | --- |
+| `lite` | 11 | Everyday analysis, change tracking and verification. Default for `mcp-auto` and `init`. |
+| `full` | 27 | Handoffs, reviews, recovery, knowledge management and audits. Default for `mcp`. |
 
+Add `--profile full` to `init` or `mcp-auto` for the complete catalog. Profiles control tool discovery. Permissions come from server mode and access policy.
+
+## Antigravity plugin
+
+The [Zhibian Guard plugin](plugins/zhibian-guard/README.md) bundles a persistent rule, the `zhibian-workflow` skill and an MCP configuration. The plugin and npm package are prepared for release. **Use the source setup above until the official package is published and verified.** The plugin runs `npx -y`, which can download and execute code.
+
+After publication, install **Zhibian Guard** from the marketplace and enable it. Keep only one server named `zhibian`. Other JSON-based clients can use the same configuration.
+
+```json
+{
+  "mcpServers": {
+    "zhibian": {
+      "command": "npx",
+      "args": ["-y", "zhibian-mcp", "mcp-auto", "--identity", "agent"]
+    }
+  }
+}
+```
+
+## What stays on your machine
+
+Inspection works without registration. Explicit enrollment stores eligible file contents, Git versions and review evidence outside the project, typically under `~/.zhibian/local/<repo>-<hash8>`. Treat the database, backups and exported reports as project data. Your MCP client controls what it sends to its model provider.
+
+Static analysis can miss dynamic imports, reflection, messaging and database changes. A local review result only covers the recorded scope. Check build, deployment and recovery evidence separately.
+
+## Development
+
+```sh
+npm test
+npm pack ./zhibian --dry-run
+agy plugin validate plugins/zhibian-guard --strict
+```
+
+The last command requires the Antigravity CLI. Check that npm identifies the package as `zhibian-mcp`. The repository root is a private workspace. Some npm versions still select it with `--prefix` alone.
+
+[CLI reference](zhibian/README.md) · [External evidence](zhibian/ATTESTATIONS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)

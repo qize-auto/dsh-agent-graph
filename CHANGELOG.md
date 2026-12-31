@@ -1,15 +1,32 @@
 # Changelog
 
-## 0.1.0 — 2026-11-14
+All notable changes to Zhibian (`zhibian-mcp`) are documented in this file.
 
-Initial public snapshot.
+## [1.3.0] - Unreleased
 
-- Per-project artifact graph with text and media indexing.
-- Static import/use/fixture edges for JS/TS/Python; observed/session/tests/declared edges;
-  inferred edges are advisory.
-- Staleness propagation, completion gate, Host hard guard.
-- Evidence ledger, autoverify, version lock and audit.
-- Multi-agent actor attribution, advisory artifact leases, changesets, failure ledger.
-- Web UI: change-review view, 2D explorer, experimental 3D view.
-- Evaluation harnesses: synthetic eval, 501-node stress test, real-repository impact,
-  test mapping and execution coverage comparisons.
+### Developer experience
+- Start with 11 tools in the default lite profile for `mcp-auto` and `init`. Use `--profile full` to expose all 27 tools for advanced collaboration and recovery.
+- Added English onboarding, MCP tool descriptions, CLI help and offline report labels.
+- Resolved temporary directory aliases in integration fixtures on macOS and Windows.
+
+### Distribution
+- Added the standalone [Antigravity plugin](plugins/zhibian-guard/README.md) with persistent rules, the `zhibian-workflow` skill and an MCP server using `npx -y zhibian-mcp mcp-auto --identity agent`. Validate with `agy plugin validate plugins/zhibian-guard --strict`. Verify npm ownership and publish the package before enabling the marketplace integration.
+- Prepared the MIT-licensed `zhibian-mcp` subpackage for Node.js >= 24.15.0. Check the manifest with `npm pack ./zhibian --dry-run`. The root workspace remains private. After publication, use `npx -y zhibian-mcp doctor` to check the installation.
+- Replaced machine-specific example paths with user-relative or manifest-relative paths. See [installation instructions](README.md#antigravity-plugin).
+
+## [1.3.0-rc.1] - Release candidate
+
+### Added
+- **Dynamic MCP Workspace Binding (`roots/list`) & Project-Boundary Isolation**: `mcp-auto` negotiates active workspace roots via MCP `roots/list` (with `roots/list_changed` refresh), stops at nested standalone project roots instead of swallowing sibling repos under a parent `.git`, and prevents same-basename state directory collisions via `<repo>-<hash8>` hashing (backward-compatible with existing single-repo directories).
+- **Zero-Write PR/Working-Tree Impact CLI (`zhibian diff-impact`)**: Read-only impact analysis across dirty working files or `--base <git-ref>` PR diffs, reporting focused consumers, noise cut percentage, tests to run, cross-language hits, and runtime blind spots without creating a state database.
+- **Fail-Closed Test Runner & Exact Attribution (`zhibian run-tests`)**: Executes local test commands fail-closed, extracts executed test paths from test output, command globs, or `package.json` scripts (`parsed_from_output` / `parsed_from_cmd` / `parsed_from_script`), and batch-closes matched obligations with output SHA-256 receipts.
+- **Same-Content Commit Sync (`changes(record, sync_git_commit=true)`)**: Syncs `HEAD`/`index` after committing already-verified working bytes without reopening valid obligations, while still failing closed on any byte edit or index divergence.
+- **Full-Stack Parameterized Routes & Multi-Language Auto-Contracts**:
+  - Python FastAPI `APIRouter(prefix=...)`, Flask `Blueprint(url_prefix=...)`, and cross-file `include_router` / `register_blueprint` mounting.
+  - Frontend template literal URLs, `+` string concatenation, URL constants, and `axios.create({ baseURL })` / `ky.create` / `ofetch.create`.
+  - Go (Gin/Echo/Chi `r.Group`, Go 1.22+ `net/http` method routes) and Java (Spring `@RequestMapping` + `@GetMapping`/`@PostMapping` relative & absolute paths).
+  - Automatic DTO contract inference across Python (`BaseModel` / `@dataclass`), Go, Java, C#, Rust ↔ TypeScript (`interface`/`type`/`enum`/`class` and `types/*.ts` / `schemas.ts` / `models.ts` / `dto.ts`).
+- **High-Precision Hub Pruning (`impact(focus=true, compact=true)`)**: Identifier-boundary stem-first tokenization, mention-only markdown filtering, configurable `focusStopwords` and `sharedAppendDocs` in `tools/zhibian.json`, and compact payloads (-86%+ bytes).
+- **Precision Runtime Blind Spots & Offline HTML Explorer**: Eliminates JS `.exec()` false positives, reports safe line numbers and allowlisted tokens, and adds interactive focused (Hub-pruned) filtering, Hub/blind-spot badges, and responsive ROI cards to offline HTML reports.
+- **Multi-Project CLI & Registry (`zhibian init --register`, `zhibian projects`, `zhibian status`)**: One-command onboarding, multi-repo catalog management (`~/.zhibian/projects.json`), and universal client config generation.
+- **Open-Source Readiness**: Added `.gitattributes`, cross-platform GitHub Actions CI matrix (Ubuntu/macOS/Windows), `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, safe `.env.example` / `.env.template` allowance, and U+2028/U+2029 HTML JSON escaping.

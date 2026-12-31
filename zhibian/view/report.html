@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; base-uri 'none'; form-action 'none'; style-src 'nonce-%%NONCE%%'; script-src 'nonce-%%NONCE%%'">
+<title>Zhibian · Project handoff</title>
+<style nonce="%%NONCE%%">%%STYLE%%</style>
+</head>
+<body>
+<header><div class="wrap topline">
+  <div class="brand"><span class="mark" aria-hidden="true"><b></b><b></b><b></b></span>Zhibian</div>
+  <div class="context" id="project"></div>
+  <div class="stamp" id="timestamp"></div>
+</div></header>
+<div class="wrap"><nav aria-label="Report sections" id="nav"></nav><main id="screen"></main>
+<footer><span>Zhibian MCP · Local snapshot</span><span id="snapshot"></span></footer></div>
+<script id="data" type="application/json" nonce="%%NONCE%%">%%DATA%%</script>
+<script nonce="%%NONCE%%">%%VIEW%%</script>
+</body></html>

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "projects": {
+    "orders": {
+      "root": "../work/Orders",
+      "state": "./states/orders",
+      "mode": "local"
+    },
+    "ledger": {
+      "root": "../work/Accounts",
+      "state": "./states/ledger",
+      "mode": "inspect"
+    }
+  }
+}

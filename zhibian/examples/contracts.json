@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 2,
+  "excludeRootDirs": [
+    "private-data"
+  ],
+  "edges": [
+    {
+      "from": "client/versions.json",
+      "to": "server/response.json",
+      "reason": "The client must support the protocol version sent by the server.",
+      "fields": [
+        "version"
+      ]
+    }
+  ],
+  "assertions": [
+    {
+      "name": "Order API version",
+      "operator": "accepted",
+      "producer": {
+        "path": "server/response.json",
+        "pointer": "/emits"
+      },
+      "consumer": {
+        "path": "client/versions.json",
+        "pointer": "/accepts"
+      }
+    }
+  ],
+  "terminology": {
+    "order lookup": [
+      "fetchOrders",
+      "OrderQuery"
+    ],
+    "checkout": [
+      "checkout",
+      "settlement"
+    ]
+  }
+}

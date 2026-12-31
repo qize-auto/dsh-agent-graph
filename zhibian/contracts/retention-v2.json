@@ -1,0 +1,581 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:zhibian:design:retention-manifest:2.0",
+  "title": "Zhibian retention and readback view 2.0",
+  "description": "Event payloads, object manifests and external evidence are stored separately. Validate external receipts independently.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "2.0"
+    },
+    "profile": {
+      "type": "string",
+      "enum": [
+        "simulation",
+        "imported",
+        "managed"
+      ]
+    },
+    "project_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "workspace_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "op_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "effect_key": {
+      "type": "string",
+      "minLength": 1
+    },
+    "attempts": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true,
+      "minItems": 1
+    },
+    "stage": {
+      "type": "string",
+      "enum": [
+        "intent",
+        "prepared",
+        "applied_unsealed",
+        "unknown",
+        "reconciled",
+        "refused",
+        "failed",
+        "result_sealed"
+      ]
+    },
+    "event_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true,
+      "minItems": 1
+    },
+    "subject": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "workspace",
+            "index",
+            "commit",
+            "candidate",
+            "artifact",
+            "deployment",
+            "data",
+            "fixture"
+          ]
+        },
+        "subject_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "prior": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "planned": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "actual": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "environment": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "kind",
+        "subject_id",
+        "prior",
+        "planned",
+        "actual",
+        "environment"
+      ],
+      "additionalProperties": false
+    },
+    "permissions": {
+      "type": "object",
+      "properties": {
+        "authority_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "save",
+            "promote",
+            "publish",
+            "restore",
+            "delete",
+            "verify",
+            "record",
+            "preview"
+          ]
+        },
+        "principal_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "grant_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "resource_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "recorded_basis": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "authority_ref",
+        "action",
+        "principal_ref",
+        "grant_ref",
+        "resource_ref",
+        "epoch",
+        "recorded_basis"
+      ],
+      "additionalProperties": false
+    },
+    "content_manifest": {
+      "type": "object",
+      "properties": {
+        "manifest_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "first_seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "object_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "unavailable_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "omitted": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "prior_anchor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        }
+      },
+      "required": [
+        "manifest_id",
+        "digest",
+        "first_seq",
+        "last_seq",
+        "object_refs",
+        "unavailable_refs",
+        "omitted",
+        "prior_anchor"
+      ],
+      "additionalProperties": false
+    },
+    "protection": {
+      "type": "object",
+      "properties": {
+        "requested": {
+          "type": "string",
+          "enum": [
+            "strict",
+            "import_only",
+            "demo"
+          ]
+        },
+        "local_seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "replicated_seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "locked_seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lock_state": {
+          "type": "string",
+          "enum": [
+            "unverified",
+            "pending",
+            "partial",
+            "verified",
+            "expired",
+            "unavailable",
+            "simulated"
+          ]
+        },
+        "drill_state": {
+          "type": "string",
+          "enum": [
+            "unverified",
+            "partial",
+            "verified",
+            "failed",
+            "simulated"
+          ]
+        },
+        "recovery_scope": {
+          "type": "string",
+          "minLength": 1
+        },
+        "drill_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "policy_ref": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "requested",
+        "local_seq",
+        "replicated_seq",
+        "locked_seq",
+        "lock_state",
+        "drill_state",
+        "recovery_scope",
+        "drill_ref",
+        "policy_ref"
+      ],
+      "additionalProperties": false
+    },
+    "receipt_refs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "intent",
+              "before",
+              "candidate",
+              "result",
+              "replica",
+              "witness"
+            ]
+          },
+          "subject_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "manifest_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "manifest_digest": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "object_version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "issuer_domain": {
+            "type": "string",
+            "minLength": 1
+          },
+          "check_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retain_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "expired",
+              "failed",
+              "simulated"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "subject_id",
+          "manifest_id",
+          "manifest_digest",
+          "object_version",
+          "issuer_domain",
+          "check_ref",
+          "checked_at",
+          "retain_until",
+          "verdict"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "external_effect": {
+      "type": "object",
+      "properties": {
+        "operation_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "not_started",
+            "pending",
+            "unknown",
+            "partial",
+            "applied",
+            "failed",
+            "reverted"
+          ]
+        },
+        "last_receipt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        }
+      },
+      "required": [
+        "operation_key",
+        "state",
+        "last_receipt"
+      ],
+      "additionalProperties": false
+    },
+    "risk_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "remaining": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    },
+    "history_only": {
+      "type": "boolean"
+    },
+    "claimed_complete": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schema_version",
+    "profile",
+    "project_id",
+    "workspace_id",
+    "op_id",
+    "effect_key",
+    "attempts",
+    "stage",
+    "event_ids",
+    "subject",
+    "permissions",
+    "content_manifest",
+    "protection",
+    "receipt_refs",
+    "external_effect",
+    "risk_ids",
+    "remaining",
+    "history_only",
+    "claimed_complete"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "enum": [
+              "simulation",
+              "imported"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "history_only": {
+            "const": true
+          },
+          "claimed_complete": {
+            "const": false
+          },
+          "protection": {
+            "properties": {
+              "lock_state": {
+                "enum": [
+                  "unverified",
+                  "unavailable",
+                  "simulated"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "claimed_complete": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "profile": {
+            "const": "managed"
+          },
+          "stage": {
+            "const": "result_sealed"
+          },
+          "history_only": {
+            "const": false
+          },
+          "receipt_refs": {
+            "minItems": 1
+          },
+          "remaining": {
+            "maxItems": 0
+          },
+          "content_manifest": {
+            "properties": {
+              "unavailable_refs": {
+                "maxItems": 0
+              }
+            }
+          },
+          "protection": {
+            "properties": {
+              "requested": {
+                "const": "strict"
+              },
+              "lock_state": {
+                "const": "verified"
+              }
+            }
+          },
+          "external_effect": {
+            "properties": {
+              "state": {
+                "enum": [
+                  "applied",
+                  "reverted"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "protection": {
+            "properties": {
+              "lock_state": {
+                "const": "verified"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "receipt_refs": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ]
+}

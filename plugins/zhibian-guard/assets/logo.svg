@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Zhibian">
+  <rect width="64" height="64" rx="15" fill="#142949"/>
+  <path d="M46 16 17 32l29 16" fill="none" stroke="#a0cfec" stroke-width="3.5" stroke-linejoin="round"/>
+  <rect x="10" y="25" width="14" height="14" rx="4" fill="#fff"/>
+  <g fill="#80ead5">
+    <rect x="39" y="9" width="14" height="14" rx="4"/>
+    <rect x="39" y="41" width="14" height="14" rx="4"/>
+  </g>
+</svg>

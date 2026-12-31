@@ -1,0 +1,12 @@
+{
+  "name": "zhibian-guard",
+  "displayName": "Zhibian Guard",
+  "logo": "assets/logo.svg",
+  "version": "1.3.0",
+  "description": "Trace code changes, find affected tests and check review evidence from your workspace. Requires Node.js 24.15.0 or newer and npx.",
+  "suggestedPrompts": [
+    "Confirm the workspace and show what static analysis could miss.",
+    "Trace this change to its downstream consumers and tests.",
+    "Which checks are still open for this task?"
+  ]
+}

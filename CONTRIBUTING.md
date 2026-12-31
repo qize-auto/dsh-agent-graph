@@ -1,52 +1,28 @@
-# Contributing
+# Contributing to Zhibian (`zhibian-mcp`)
 
-## Ground rules
+Thank you for your interest in improving Zhibian!
 
-1. **Test first.** A change without a regression test is not accepted.
-2. **One default feature at a time.** New surfaces must be behind a config flag and must
-   have a metric and a removal condition. Default features are capped at five.
-3. **Do not make inferred evidence block.** Inferred edges are hints; blocking requires
-   deterministic evidence (static imports, tests, contracts, observed writes).
-4. **No unsupported claims.** Do not describe the plugin as a correctness prover,
-   zero-maintenance system, or a human-validated productivity tool. It is a consistency aid.
-5. **Do not touch user data.** Never edit files under `<DSH_HOME>/agent-graph/` in tests.
+## Prerequisites
 
-## Development
+- **Node.js `>= 24.15.0`** (provides built-in `node:sqlite` with SQLite `>= 3.51.3`)
+- **Python 3** (for Python AST indexing in `zhibian/python-index.py`)
+- **Git** (for layered Git tracking and `diff-impact`)
+
+## Local Setup & Verification
 
 ```bash
-npm test            # core unit tests
-npm run eval        # synthetic evaluation
-npm run stress      # large synthetic stress run
-npm run check       # all of the above
+npm ci --prefix zhibian --ignore-scripts
+node zhibian/cli.mjs doctor
+npm test
 ```
 
-For real-repository checks:
+## Coding & Quality Guidelines
+
+1. **Preserve security invariants**: Never weaken path boundary checks (`common.mjs`), credential redaction (`sensitiveName` / `sensitiveText`), ledger immutability (`store.mjs`), or fail-closed test verification.
+2. **Avoid heuristic bloat**: Changes to `focusDownstream`, route matching, or runtime blind-spot detection must include unit tests covering both **true positives** and **false-positive rejection**.
+3. **Cross-platform by default**: Keep LF line endings (enforced by `.gitattributes`), avoid Windows-only shell assumptions in core modules, and use `path.posix` / `path.resolve` cleanly.
+4. **Test coverage**: Run `npm test` (200+ tests) and `git diff --check` before opening a pull request. You can also preview your own PR's impact with:
 
 ```bash
-export AG_REAL_REPOS="/path/to/click;/path/to/koa;/path/to/pluggy"
-npm run check
+node zhibian/cli.mjs diff-impact --base main
 ```
-
-The repositories are not vendored; clone them yourself. Keep the recall thresholds in
-`scripts/real-eval.mjs` green.
-
-## Architecture boundaries
-
-- `lib/core/graph.js` — pure Node.js; no Host imports; unit-testable.
-- `lib/index.js` — Host adapter (tools, HTTP, events, guard). Keep it thin.
-- `lib/client.js` — Web UI adapter. No business logic that exists only in the client.
-- `scripts/*` — evaluation and reporting. They must be runnable without the Host.
-
-## Reporting a change
-
-Include:
-
-- what changed and why;
-- the test that fails before / passes after;
-- impact on real-repo metrics if the change touches edges, parsing or staleness;
-- limitations or follow-ups.
-
-## Localization
-
-The Web UI currently has Chinese labels. English localization is a separate, tracked
-task; do not claim the UI is fully localized until it is.
