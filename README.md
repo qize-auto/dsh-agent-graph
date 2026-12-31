@@ -12,13 +12,19 @@ Change a Python response field and a TypeScript client can break several imports
 
 ## Which tests would you run?
 
-A search for `analysis.mjs` found **4** test files in this repository. Zhibian identified **59**. One of the other 55 was [a test for dependency chains](zhibian/test/retrieval.test.mjs). When we deliberately truncated a chain in memory, that test failed. Recursive search found it too.
+A CLI test can run a script without ever importing it. Our [English help test](zhibian/test/english.test.mjs#L9-L12) starts a second Node process. When we removed the profile choices from the CLI help in memory, the test failed. Earlier versions of Zhibian missed the connection. **Zhibian now follows the launch and selects the test directly.**
 
-![On 43 modules, Zhibian plus filename search selected 1,768 pairs versus 1,920 for recursive path search. Compact results used 81.1% fewer bytes.](benchmarks/comparison.svg)
+![Zhibian alone selected the failing test in 4 of 4 controlled regressions, up from 3 of 4. Compact results used 80.7% fewer bytes.](benchmarks/comparison.svg)
 
-We ran **208 tests across 62 files** and recorded which modules each file loaded on its main thread. Both selection methods above included all 1,760 observed module–test pairs. Each pair counts once per module, so the same test can appear in several reviews.
+We replayed the same four regressions on a [fixed snapshot](https://github.com/qize-auto/dsh-agent-graph/tree/c56cbc54f784b9d5aa577e3285ae272204be6945) with 208 tests across 62 files. The impact query selected the failing test in all four cases without a separate filename search. Both recursive search methods also covered all four.
 
-> **Keep a filename search for subprocesses.** Zhibian alone selected the failing test in three of four controlled regressions. It missed a CLI test that started another process. Adding filename matches covered all four, as did recursive path search. These four examples illustrate failure modes and cannot predict a general detection rate.
+| On the same 43 modules | Previous impact | Current impact |
+| --- | ---: | ---: |
+| Controlled regressions with the failing test selected | 3 / 4 | **4 / 4** |
+| Test files selected for a CLI change | 0 | **8** |
+| Module–test pairs selected across all queries | 1,760 | **1,944** |
+
+We reran the eight selected files with a separate process observer. **All eight launched the CLI**, and all 28 tests in those files passed. The broader review includes 184 pairs outside the original main-thread trace. The remaining pairs have no independent runtime confirmation. Four cases cannot establish a general defect detection rate.
 
 On a separate **private Python project**, Zhibian returned **2,341** candidate pairs versus **3,160** for recursive substring search. Both included all 2,270 links in an independent static import analysis. A narrower import-line search returned fewer candidates but missed 362 links. Only aggregate counts are public.
 
@@ -38,7 +44,7 @@ npm run demo
 
 The demo uses a temporary project. One agent changes an input, a second agent checks six layers of dependent code, and the demo verifies that it can recover the original file in isolation.
 
-Run `npm run benchmark:check` to reproduce the public comparison on the reference source.
+Run `npm run benchmark:check` from a full clone with `tar` available to [replay the original cases](benchmarks/README.md#reproduce-the-public-run).
 
 ### Review your own changes
 
@@ -54,6 +60,7 @@ The first command inspects local changes. The second compares against a Git refe
 | Start with | What to check |
 | --- | --- |
 | A changed function | Follow imports and calls to downstream consumers. |
+| A Node CLI or worker script | Follow resolved `child_process` launches to callers and tests. Check dynamic paths and shell commands separately. |
 | A route or schema | Check client requests, server handlers and inferred data contracts. |
 | A long list of matches | Start with the focused results, then review high-degree modules and runtime blind spots. |
 | An interrupted task | Resume the last checkpoint and inspect unresolved changes, tests and risks. |

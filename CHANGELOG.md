@@ -4,6 +4,11 @@ All notable changes to Zhibian (`zhibian-mcp`) are documented in this file.
 
 ## [1.3.0] - Unreleased
 
+### Node subprocess dependencies
+- Trace Node entry points passed to `spawn`, `spawnSync`, `execFile`, `execFileSync` and `fork` through supported JavaScript and TypeScript bindings. Impact results include the caller, launch line and downstream tests.
+- The original [four regression cases](benchmarks/README.md#four-controlled-regressions) now pass the test-selection check using impact alone, up from three. CI verifies this directly on the frozen input.
+- Local benchmark runs extract the pinned source from Git so changes to the analyzer cannot change the test population.
+
 ### Reproducible benchmarks
 - Compared test selection on 43 JavaScript modules with observed module loads from 62 test files. Added four controlled regressions, including a subprocess case that static analysis missed.
 - Added an aggregate-only study of a separate Python project and a local runner for other source trees.

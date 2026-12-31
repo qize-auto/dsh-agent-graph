@@ -2,9 +2,10 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import { subprocessResolver } from './subprocess.mjs'
 import { pythonExecutable } from './runtime.mjs'
 import { analyzeLanguages } from './languages.mjs'
-import { safeLabel, distinct } from './common.mjs'
+import { safeLabel, distinct, digest } from './common.mjs'
 
 const posix = path.posix
 const JS = /\.[cm]?[tj]sx?$/i
@@ -86,6 +87,7 @@ function jsRecord(f) {
   }
   if (s.parseDiagnostics.length)
     rec.error = { line: s.getLineAndCharacterOfPosition(s.parseDiagnostics[0].start || 0).line + 1 }
+  const launch = subprocessResolver(s)
   const strConsts = new Map()
   const clientBases = new Map()
   const extractUrlExpr = (n) => {
@@ -184,6 +186,8 @@ function jsRecord(f) {
       if (isString(e)) rec.imports.push({ spec: e.text, names: [], mode: 'require', line: line() })
     }
     if (ts.isCallExpression(n)) {
+      const child = launch(n)
+      if (child) (rec.launches ??= []).push({ ...child, line: line() })
       const token = n.expression.getText(s)
       if (token === 'import' || (token === 'require' && !hasLocalRequire(n))) {
         const arg = n.arguments[0]
@@ -287,7 +291,8 @@ function pythonRecords(files, options) {
   }
 }
 
-// For a credential-bearing source retain approved import relationships only, never its text or symbols.
+// Keep dependency metadata only. Match launch targets by digest so even unresolved
+// paths and arguments from restricted callers never reach the graph.
 export function restrictedImports(rel, content, options) {
   try {
     const python = PY.test(rel)
@@ -300,6 +305,9 @@ export function restrictedImports(rel, content, options) {
       const names = python ? item[2] : item.names
       if (python) results.push([item[0], spec, names])
       else results.push({ spec, line: item.line, names, mode: item.mode })
+    }
+    for (const { target, line, method } of record.launches || []) {
+      if (target) results.push({ mode: 'subprocess', targetDigest: digest(target), line, method })
     }
     return results
   } catch {
@@ -386,13 +394,23 @@ export function parseFiles(files, options, gaps) {
   const issue = (path, kind, line = 1, ref = '') => gaps.push({ kind, path, line, ref: safeLabel(ref, 180) })
   const cache = options.cache
   let hits = 0
+  let targetPaths
   const py = []
   for (const f of files) {
     const name = posix.basename(f.rel)
     if (!byName.has(name)) byName.set(name, [])
     byName.get(name).push(f.rel)
     if (f.scope === 'restricted' && f.imports?.length) {
-      records.set(f.rel, { imports: f.imports, restricted: true, names: [], uncertain: true })
+      const imports = [], launches = []
+      for (const item of f.imports) {
+        if (item.mode !== 'subprocess') imports.push(item)
+        else {
+          targetPaths ??= new Map(files.map(file => [digest(file.rel), file.rel]))
+          const target = targetPaths.get(item.targetDigest)
+          if (target) launches.push({ target, line: item.line, method: item.method })
+        }
+      }
+      records.set(f.rel, { imports, launches, restricted: true, names: [], uncertain: true })
       continue
     }
     if (f.scope !== 'text') continue
@@ -629,6 +647,14 @@ export function parseFiles(files, options, gaps) {
       continue
     }
     const py = PY.test(rel)
+    for (const { target, method, line } of r.launches || []) {
+      if (!target) issue(rel, 'dynamic', line, 'child_process.' + method)
+      else if (!exists(target)) issue(rel, 'unresolved', line, target)
+      else {
+        add(rel, target, 'subprocess', line, 'child_process.' + method)
+        if (fileByPath.get(target).scope !== 'text') issue(rel, 'target_content_unavailable', line, target)
+      }
+    }
     for (const [line, kind, target] of r.signals || []) signals.push({ path: rel, line, kind, target })
     for (const [line, name, type, end] of r.names)
       if (name && name.length < 120) symbols.push({ path: rel, line, name, type, end })
