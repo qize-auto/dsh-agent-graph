@@ -228,3 +228,54 @@ test('diff-impact runs zero-write working-tree and PR base analysis cleanly; run
   assert.equal(rt.match_mode, 'parsed_from_script')
   assert.deepEqual(rt.passed_objects, ['test/calc.test.js'])
 })
+test('auto state dir avoids same-basename collision, nested standalone project resists parent .git, and diff-impact handles no-HEAD repo', async (t) => {
+  const os = await import('node:os')
+  const { execFileSync } = await import('node:child_process')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zb-oss-p0-'))
+  const repo = fileURLToPath(new URL('../../', import.meta.url))
+  const run = (args, cwd = repo) =>
+    spawnSync(process.execPath, [path.join(repo, 'zhibian', 'cli.mjs'), ...args], {
+      cwd,
+      windowsHide: true,
+      encoding: 'utf8',
+    })
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+
+  // 1. Same-basename repos in different parent paths must resolve to distinct state directories
+  const repoA = path.join(dir, 'work', 'shared-name')
+  const repoB = path.join(dir, 'personal', 'shared-name')
+  fs.mkdirSync(repoA, { recursive: true })
+  fs.mkdirSync(repoB, { recursive: true })
+  fs.writeFileSync(path.join(repoA, 'a.js'), 'export const a = 1\n')
+  fs.writeFileSync(path.join(repoB, 'b.js'), 'export const b = 2\n')
+  const stA = JSON.parse(run(['status', '--root', repoA]).stdout)
+  const stB = JSON.parse(run(['status', '--root', repoB]).stdout)
+  assert.notEqual(stA.state, stB.state)
+  assert.ok(path.basename(stA.state).startsWith('shared-name-'))
+  assert.ok(path.basename(stB.state).startsWith('shared-name-'))
+
+  // 2. Standalone nested project inside a parent misc .git repo must NOT swallow sibling repos
+  const miscParent = path.join(dir, 'misc-workspace')
+  const nestedApp = path.join(miscParent, 'my_radar')
+  const siblingVendor = path.join(miscParent, 'vendor-research', 'OtherRepo')
+  fs.mkdirSync(nestedApp, { recursive: true })
+  fs.mkdirSync(siblingVendor, { recursive: true })
+  execFileSync('git', ['init', '-q'], { cwd: miscParent, windowsHide: true })
+  fs.writeFileSync(path.join(nestedApp, 'pyproject.toml'), '[project]\nname = "my-radar"\n')
+  fs.writeFileSync(path.join(nestedApp, '.gitignore'), '__pycache__/\n')
+  fs.writeFileSync(path.join(nestedApp, 'main.py'), 'def run(): return 1\n')
+  fs.writeFileSync(path.join(siblingVendor, 'lib.py'), 'def other(): return 2\n')
+  const nestedStatus = JSON.parse(run(['status'], nestedApp).stdout)
+  assert.equal(fs.realpathSync.native(nestedStatus.root), fs.realpathSync.native(nestedApp))
+  assert.equal(nestedStatus.files, 3)
+
+  // 3. diff-impact handles a fresh git init repository with zero commits (no HEAD yet)
+  const freshGit = path.join(dir, 'fresh-git')
+  fs.mkdirSync(freshGit, { recursive: true })
+  execFileSync('git', ['init', '-q'], { cwd: freshGit, windowsHide: true })
+  fs.writeFileSync(path.join(freshGit, 'index.js'), 'export const x = 1\n')
+  const diRes = run(['diff-impact', '--root', freshGit])
+  assert.equal(diRes.status, 0, diRes.stdout + diRes.stderr)
+  const di = JSON.parse(diRes.stdout)
+  assert.deepEqual(di.changed_files, ['index.js'])
+})

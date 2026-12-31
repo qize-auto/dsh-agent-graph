@@ -97,7 +97,7 @@
 
 未领取时原持有人可 `withdraw`。中断后先检查历史、现场和未决操作。有效租约仍在时不能抢占。租约释放或超时后，获准接管者可以 `claim/acquire`。不确定操作先对账。未记录进知变的聊天内容和推理过程无法恢复。
 
-## 24 个工具索引
+## 27 个工具索引
 
 | 工作内容 | 工具短名 | 用途 |
 |---|---|---|
@@ -107,6 +107,7 @@
 | 验证与历史 | evidence、gate、history、recover | 登记依据、判定、查回执、隔离恢复 |
 | 并行协作 | team、assign、review、integrate | 分派与冲突检查、独立复核、组合预演 |
 | 留痕与风险 | change、audit、risk、seal | 变更意图与副本、历史核查、问题追踪、外部见证 |
+| 项目知识层 | source、knowledge、knowledge_lint | 登记来源、提案/提交/互检知识页、因果重放与全局 lint |
 
 调用 `tools/list` 获取精确输入结构。所有客户端都能读取 JSON 文本，支持 `structuredContent` 的客户端可直接使用结构化字段。
 

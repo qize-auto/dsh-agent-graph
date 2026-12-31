@@ -37,7 +37,7 @@ export function excludedPath(rel, exclude = []) {
   )
 }
 const textExt =
-  /\.(mdx?|txt|rst|json5?|jsonl|webmanifest|ya?ml|toml|ini|cfg|conf|csv|tsv|xml|html?|css|scss|less|[cm]?[jt]sx?|pyi?|rb|go|rs|java|kt|c|h|cpp|hpp|cs|php|sh|bat|cmd|ps1|sql|graphql|proto|vue|svelte|r|jl|lock|gradle|tsx|properties|env\.example|config)$/i
+  /\.(mdx?|txt|rst|json5?|jsonl|webmanifest|ya?ml|toml|ini|cfg|conf|csv|tsv|xml|html?|css|scss|less|[cm]?[jt]sx?|pyi?|rb|go|rs|java|kt|c|h|cpp|hpp|cs|php|sh|bat|cmd|ps1|sql|graphql|proto|vue|svelte|r|jl|lock|gradle|tsx|properties|env\.(?:example|sample|template|dist)|config)$/i
 export const isTest = (p) =>
   /(^|\/)(test_[^/]+|[^/]+_test)\.py$|\.(spec|test)\.[cm]?[jt]sx?$|_test\.go$|(?:^|\/)(?:__tests__|tests?)\/(?!.*(?:conftest|fixture|helper|utils|setup|__init__))[^\n]+\.[cm]?[jt]sx?$/i.test(
     p

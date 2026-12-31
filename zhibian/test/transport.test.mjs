@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { Client } from '@modelcontextprotocol/client'
@@ -159,4 +159,53 @@ test('clients can discover a handoff prompt and read the built-in protocol witho
   const prompt = await client.getPrompt({ name: 'zhibian_resume_project' })
   assert.match(prompt.messages[0].content.text, /zhibian_open/)
   assert.equal(fs.existsSync(state), false)
+})
+
+test('mcp-auto dynamically binds to active client workspace via MCP roots/list instead of falling back to --default-root', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zb-mcp-roots-'))
+  const neutralCwd = path.join(dir, 'neutral')
+  const projA = path.join(dir, 'default-alpha')
+  const projB = path.join(dir, 'dialog-beta')
+  fs.mkdirSync(neutralCwd, { recursive: true })
+  fs.mkdirSync(projA, { recursive: true })
+  fs.mkdirSync(projB, { recursive: true })
+  fs.writeFileSync(path.join(projA, 'a.ts'), 'export const fromA = 1\n')
+  fs.writeFileSync(path.join(projB, 'b.ts'), 'export const fromB = 2\n')
+  let activeRoots = [{ uri: pathToFileURL(projB).href, name: 'dialog-beta' }]
+  const client = new Client(
+    { name: 'roots-test', version: '1.0.0' },
+    { capabilities: { roots: { listChanged: true } } }
+  )
+  client.setRequestHandler('roots/list', async () => ({ roots: activeRoots }))
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [cli, 'mcp-auto', '--identity', 'roots-agent', '--default-root', projA],
+    cwd: neutralCwd,
+  })
+  t.after(async () => {
+    await client.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  await client.connect(transport)
+  const callTool = async (name, args = {}) => {
+    const res = await client.callTool({ name: 'zhibian_' + name, arguments: args })
+    return JSON.parse(res.content[0].text)
+  }
+  const single = await callTool('open', { mode: 'inspect' })
+  assert.equal(fs.realpathSync.native(single.root), fs.realpathSync.native(projB))
+  assert.equal(single.inventory.total, 1)
+  // Switch to multi-root workspace and notify server -> requires explicit project_key selection
+  activeRoots = [
+    { uri: pathToFileURL(projA).href, name: 'default-alpha' },
+    { uri: pathToFileURL(projB).href, name: 'dialog-beta' },
+  ]
+  await client.notification({ method: 'notifications/roots/list_changed' })
+  const multi = await callTool('open', { mode: 'inspect' })
+  assert.equal(multi.selection_required, true)
+  assert.deepEqual(
+    multi.projects.map((p) => p.key).sort(),
+    ['default-alpha', 'dialog-beta']
+  )
+  const pickedA = await callTool('open', { mode: 'inspect', project_key: 'default-alpha' })
+  assert.equal(fs.realpathSync.native(pickedA.root), fs.realpathSync.native(projA))
 })

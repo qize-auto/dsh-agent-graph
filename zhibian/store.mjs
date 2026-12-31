@@ -91,7 +91,11 @@ export class Ledger {
       if (this.compatibility) db.exec('PRAGMA query_only=ON')
       if (!readonly && !this.compatibility) {
         const ver = db.prepare('SELECT sqlite_version() AS v').get().v
-        ensure(writableVersion(ver), 'SQLITE_VERSION', '写入要求 SQLite 3.51.3 或更新版本，请使用随附运行时')
+        ensure(
+          writableVersion(ver),
+          'SQLITE_VERSION',
+          `写入要求 SQLite 3.51.3 或更新版本（Node.js >= 24.15.0 内置，当前 SQLite ${ver}）；请升级 Node.js 或改用只读 inspect 模式`
+        )
         db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL')
       }
       if (!exists) {

@@ -51,3 +51,22 @@ test('generated dist bundles matching sensitive patterns stay restricted without
   const raw = fs.readFileSync(path.join(state, 'zhibian.sqlite'))
   assert.ok(!raw.includes('example_bundle_secret_value'))
 })
+test('public .env.example templates stay readable when safe, while real .env and secret-bearing templates stay restricted', async (t) => {
+  const { client, state } = sandbox(t, {
+    '.env.example': 'API_URL=http://localhost:8000\nLOG_LEVEL=info\n',
+    '.env.template': 'PORT=3000\n',
+    '.env.local': 'PORT=3000\n',
+    'leaked/.env.example': 'OPENAI_API_KEY=sk-1234567890abcdef1234567890\n',
+  })
+  const a = client()
+  await a.enroll()
+  const ex = await a.request('read', { section: 'file', path: '.env.example' })
+  assert.ok(ex.items.some((x) => x.text.includes('API_URL=http://localhost:8000')))
+  const tpl = await a.request('read', { section: 'file', path: '.env.template' })
+  assert.ok(tpl.items.some((x) => x.text.includes('PORT=3000')))
+  await assert.rejects(a.request('read', { section: 'file', path: '.env.local' }), /OUT_OF_SCOPE/)
+  await assert.rejects(a.request('read', { section: 'file', path: 'leaked/.env.example' }), /OUT_OF_SCOPE/)
+  a.close()
+  const raw = fs.readFileSync(path.join(state, 'zhibian.sqlite'))
+  assert.ok(!raw.includes('sk-1234567890abcdef1234567890'))
+})

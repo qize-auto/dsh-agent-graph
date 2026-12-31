@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { provision, generateRunKey } from './authority.mjs'
@@ -51,7 +52,7 @@ const options = Object.fromEntries(
     { type: 'string' },
   ])
 )
-for (const k of ['help', 'version', 'stdin', 'strict', 'repair', 'register', 'include-edited', 'all-tests'])
+for (const k of ['help', 'version', 'stdin', 'strict', 'repair', 'register', 'include-edited', 'all-tests', 'git-root'])
   options[k] = { type: 'boolean' }
 const usage = [
   '知变 ' + VERSION + ' · 本地项目分析、交接与恢复',
@@ -135,6 +136,116 @@ function findGitRoot(startDir) {
     if (parent === cur) return ''
     cur = parent
   }
+}
+const PROJECT_MANIFESTS = [
+  'package.json',
+  'pyproject.toml',
+  'go.mod',
+  'Cargo.toml',
+  'pom.xml',
+  'build.gradle',
+  'build.gradle.kts',
+  'composer.json',
+  'Gemfile',
+]
+const STANDARD_SUBTIERS = new Set([
+  'frontend',
+  'backend',
+  'web',
+  'server',
+  'client',
+  'api',
+  'app',
+  'src',
+  'packages',
+  'apps',
+  'services',
+  'libs',
+  'docs',
+  'tests',
+  'test',
+  'scripts',
+  'tools',
+])
+function hasAnyFile(dir, names) {
+  return names.some((n) => fs.existsSync(path.join(dir, n)))
+}
+function canonicalDir(dir) {
+  const abs = path.resolve(dir)
+  try {
+    return fs.realpathSync.native(abs)
+  } catch {
+    return abs
+  }
+}
+function resolveProjectRoot(startDir, { preferGitRoot = false } = {}) {
+  if (!startDir) return ''
+  const abs = path.resolve(startDir)
+  // 1. Explicit Zhibian boundary markers always take highest priority
+  for (let cur = abs; ; ) {
+    if (
+      fs.existsSync(path.join(cur, '.zhibian-root')) ||
+      fs.existsSync(path.join(cur, 'tools', 'zhibian.json'))
+    ) {
+      return cur
+    }
+    const parent = path.dirname(cur)
+    if (parent === cur) break
+    cur = parent
+  }
+  const gitRoot = findGitRoot(abs)
+  // 2. Prevent an outer misc-workspace .git from swallowing a standalone nested project
+  if (!preferGitRoot && gitRoot && gitRoot !== abs) {
+    for (let cur = abs; cur !== gitRoot; ) {
+      const base = path.basename(cur).toLowerCase()
+      const isStandaloneNested =
+        !STANDARD_SUBTIERS.has(base) &&
+        hasAnyFile(cur, PROJECT_MANIFESTS) &&
+        (fs.existsSync(path.join(cur, '.gitignore')) || fs.existsSync(path.join(cur, 'AGENTS.md')))
+      if (isStandaloneNested) return cur
+      const parent = path.dirname(cur)
+      if (parent === cur) break
+      cur = parent
+    }
+  }
+  if (gitRoot) return gitRoot
+  // 3. Non-Git directory: walk up to nearest project manifest
+  for (let cur = abs; ; ) {
+    if (hasAnyFile(cur, PROJECT_MANIFESTS)) return cur
+    const parent = path.dirname(cur)
+    if (parent === cur) break
+    cur = parent
+  }
+  return ''
+}
+function readLegacyStateRoot(stateDir) {
+  const sqliteFile = path.join(stateDir, 'zhibian.sqlite')
+  if (!fs.existsSync(sqliteFile)) return null
+  let db
+  try {
+    db = new DatabaseSync(sqliteFile, { readOnly: true, allowExtension: false })
+    const row = db.prepare('SELECT value FROM head WHERE id=1').get()
+    const head = row?.value ? JSON.parse(row.value) : null
+    return typeof head?.root === 'string' ? head.root : null
+  } catch {
+    return null
+  } finally {
+    db?.close()
+  }
+}
+function resolveStateDir(rootDir) {
+  const absRoot = canonicalDir(rootDir)
+  const norm = (p) => (process.platform === 'win32' ? canonicalDir(p).toLowerCase() : canonicalDir(p))
+  const repoName = sanitizeProjectKey(path.basename(absRoot))
+  const baseDir = path.join(os.homedir(), '.zhibian', 'local')
+  const legacyDir = path.join(baseDir, repoName)
+  const legacyRoot = readLegacyStateRoot(legacyDir)
+  if (legacyRoot && norm(legacyRoot) === norm(absRoot)) return legacyDir
+  const shortHash = digest(norm(absRoot)).slice(0, 8)
+  return path.join(baseDir, `${repoName}-${shortHash}`)
+}
+function tomlString(s) {
+  return !String(s).includes("'") ? `'${s}'` : JSON.stringify(String(s))
 }
 function defaultProjectsFile() {
   return path.join(os.homedir(), '.zhibian', 'projects.json')
@@ -295,8 +406,9 @@ function collectGitChangedPaths(rootDir, baseRef = '') {
     ensure(diff.status === 0, 'INVALID_INPUT', '无法对比 Git 基准引用 ' + baseRef)
     return distinct((diff.stdout || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean))
   }
+  const hasHead = runGit(['rev-parse', '--verify', 'HEAD']).status === 0
   const unstaged = runGit(['diff', '--name-only'])
-  const staged = runGit(['diff', '--cached', '--name-only'])
+  const staged = hasHead ? runGit(['diff', '--cached', '--name-only']) : runGit(['ls-files', '--cached'])
   const untracked = runGit(['ls-files', '--others', '--exclude-standard'])
   ensure(unstaged.status === 0 && staged.status === 0, 'NO_PROJECT', '目标目录不是可用 Git 仓库')
   return distinct(
@@ -309,7 +421,7 @@ function collectGitChangedPaths(rootDir, baseRef = '') {
 }
 function autoResolveValues(values, { allowMultiProjects = false } = {}) {
   const explicitProjects = values.projects || process.env.ZHIBIAN_PROJECTS
-  const gitRoot = findGitRoot(process.cwd())
+  const detectedRoot = resolveProjectRoot(process.cwd(), { preferGitRoot: Boolean(values['git-root']) })
   if (allowMultiProjects) {
     if (explicitProjects) {
       return {
@@ -325,7 +437,7 @@ function autoResolveValues(values, { allowMultiProjects = false } = {}) {
     if (
       !values.root &&
       !process.env.ZHIBIAN_ROOT &&
-      !gitRoot &&
+      !detectedRoot &&
       !values['default-root'] &&
       !process.env.ZHIBIAN_DEFAULT_ROOT &&
       fs.existsSync(regFile)
@@ -343,13 +455,11 @@ function autoResolveValues(values, { allowMultiProjects = false } = {}) {
   const resolvedRoot =
     values.root ||
     process.env.ZHIBIAN_ROOT ||
-    gitRoot ||
+    detectedRoot ||
     values['default-root'] ||
     process.env.ZHIBIAN_DEFAULT_ROOT ||
     process.cwd()
-  const repoName = path.basename(path.resolve(resolvedRoot)) || 'default'
-  const resolvedState =
-    values.state || process.env.ZHIBIAN_STATE || path.join(os.homedir(), '.zhibian', 'local', repoName)
+  const resolvedState = values.state || process.env.ZHIBIAN_STATE || resolveStateDir(resolvedRoot)
   const autoContracts = path.join(resolvedRoot, 'tools', 'zhibian.json')
   const resolvedContracts =
     values.contracts ||
@@ -362,6 +472,86 @@ function autoResolveValues(values, { allowMultiProjects = false } = {}) {
     state: resolvedState,
     identity: values.identity || process.env.ZHIBIAN_IDENTITY || 'agent',
     ...(resolvedContracts ? { contracts: resolvedContracts } : {}),
+  }
+}
+function createAutoMcpProvider(values, mode, ttl) {
+  const singleCache = new Map()
+  let fallbackApi = null
+  const forSingleRoot = (dir) => {
+    const picked = resolveProjectRoot(dir, { preferGitRoot: Boolean(values['git-root']) }) || path.resolve(dir)
+    const root = canonicalDir(picked)
+    const key = process.platform === 'win32' ? root.toLowerCase() : root
+    if (!singleCache.has(key)) {
+      const state = resolveStateDir(root)
+      const autoContracts = path.join(root, 'tools', 'zhibian.json')
+      const contracts = values.contracts || process.env.ZHIBIAN_CONTRACTS || (fs.existsSync(autoContracts) ? autoContracts : undefined)
+      singleCache.set(
+        key,
+        createEndpoint({
+          ...values,
+          projects: undefined,
+          root,
+          state,
+          identity: values.identity || process.env.ZHIBIAN_IDENTITY || 'agent',
+          ...(contracts ? { contracts } : {}),
+          mode,
+          ttl,
+          host: 'mcp-stdio',
+        })
+      )
+    }
+    return singleCache.get(key)
+  }
+  return {
+    fallback() {
+      if (!fallbackApi) {
+        const rv = autoResolveValues(values, { allowMultiProjects: true })
+        fallbackApi = createEndpoint({ ...rv, mode, ttl, host: 'mcp-stdio' })
+      }
+      return fallbackApi
+    },
+    resolveForRoots(dirs) {
+      const resolved = distinct(
+        dirs.map((d) => canonicalDir(resolveProjectRoot(d, { preferGitRoot: Boolean(values['git-root']) }) || d))
+      )
+      if (resolved.length === 1) return forSingleRoot(resolved[0])
+      const services = new Map()
+      const usedKeys = new Set()
+      for (const root of resolved) {
+        let key = sanitizeProjectKey(path.basename(root))
+        if (usedKeys.has(key)) key = `${key}-${digest(root).slice(0, 6)}`
+        usedKeys.add(key)
+        services.set(key, forSingleRoot(root))
+      }
+      return {
+        env: { mode, actor: values.identity || process.env.ZHIBIAN_IDENTITY || 'agent', ttl },
+        async call(name, a = {}) {
+          const { project_key, ...args } = a
+          if (name === 'open' && !project_key && a.mode !== 'enroll' && !a.project_id) {
+            return {
+              selection_required: true,
+              projects: [...services.entries()].map(([key, api]) => ({
+                key,
+                name: path.basename(api.env.root),
+                mode: api.env.mode,
+              })),
+              next: '当前工作区包含多个项目，请在每次调用中明确传入 project_key',
+            }
+          }
+          ensure(project_key, 'SELECT_PROJECT', '未指定项目键，不会沿用其他调用的工程')
+          const service = services.get(project_key)
+          ensure(service, 'UNKNOWN_PROJECT', '未获准的项目键')
+          return service.call(name, args)
+        },
+        close() {},
+      }
+    },
+    close() {
+      fallbackApi?.close()
+      fallbackApi = null
+      for (const api of singleCache.values()) api.close()
+      singleCache.clear()
+    },
   }
 }
 async function main() {
@@ -474,6 +664,16 @@ async function main() {
     'INVALID_INPUT',
     '项目清单支持 mcp、mcp-auto、config 和 call'
   )
+  if (
+    action === 'mcp-auto' &&
+    !values.root &&
+    !process.env.ZHIBIAN_ROOT &&
+    !values.projects &&
+    !process.env.ZHIBIAN_PROJECTS
+  ) {
+    const provider = createAutoMcpProvider(values, mode, ttl)
+    return (await import('./mcp.mjs')).start(provider)
+  }
   const api = createEndpoint({
     ...resolvedValues,
     mode,
@@ -520,14 +720,17 @@ async function main() {
         },
         ...(registryInfo ? { registry: registryInfo } : {}),
         client_configs: {
+          mcp_json: {
+            mcpServers: { zhibian: { command: process.execPath, args: universalArgs } },
+          },
           antigravity_or_cursor_json: {
             mcpServers: { zhibian: { command: process.execPath, args: universalArgs } },
           },
-          codex_toml: `[mcp_servers.zhibian]\ncommand = '${process.execPath}'\nargs = [${universalArgs.map((x) => `'${x}'`).join(', ')}]\nstartup_timeout_sec = 120`,
+          codex_toml: `[mcp_servers.zhibian]\ncommand = ${tomlString(process.execPath)}\nargs = [${universalArgs.map(tomlString).join(', ')}]\nstartup_timeout_sec = 120`,
           multi_project_json: {
             mcpServers: { zhibian: { command: process.execPath, args: multiArgs } },
           },
-          multi_project_codex_toml: `[mcp_servers.zhibian]\ncommand = '${process.execPath}'\nargs = [${multiArgs.map((x) => `'${x}'`).join(', ')}]\nstartup_timeout_sec = 120`,
+          multi_project_codex_toml: `[mcp_servers.zhibian]\ncommand = ${tomlString(process.execPath)}\nargs = [${multiArgs.map(tomlString).join(', ')}]\nstartup_timeout_sec = 120`,
         },
       })
     }

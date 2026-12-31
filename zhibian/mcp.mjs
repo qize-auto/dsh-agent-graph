@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { McpServer } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import { tools, invoke, failure } from './protocol.mjs'
@@ -16,11 +18,54 @@ function payload(data, isError = false) {
   const text = JSON.stringify(data)
   return { content: [{ type: 'text', text }], structuredContent: JSON.parse(text), isError }
 }
+function parseRootDirs(roots = []) {
+  const dirs = []
+  for (const item of roots || []) {
+    if (!item?.uri || !String(item.uri).startsWith('file:')) continue
+    try {
+      const p = fileURLToPath(item.uri)
+      if (fs.existsSync(p) && fs.statSync(p).isDirectory()) dirs.push(p)
+    } catch {}
+  }
+  return dirs
+}
 export function serverFor(api) {
+  const dynamic = typeof api?.resolveForRoots === 'function'
   const server = new McpServer(
     { name: 'zhibian', title: '知变', version: VERSION },
     { capabilities: { tools: {}, resources: {}, prompts: {} }, instructions }
   )
+  let rootsDirty = dynamic
+  let cachedRoots = []
+  if (dynamic) {
+    try {
+      server.server.setNotificationHandler('notifications/roots/list_changed', () => {
+        rootsDirty = true
+      })
+    } catch {}
+    const prevInit = server.server.oninitialized
+    server.server.oninitialized = () => {
+      rootsDirty = true
+      prevInit?.()
+    }
+  }
+  async function currentApi() {
+    if (!dynamic) return api
+    if (rootsDirty) {
+      rootsDirty = false
+      try {
+        if (server.server.getClientCapabilities()?.roots) {
+          const res = await server.server.listRoots(undefined, { timeout: 2500 })
+          cachedRoots = parseRootDirs(res?.roots)
+        } else {
+          cachedRoots = []
+        }
+      } catch {
+        cachedRoots = []
+      }
+    }
+    return cachedRoots.length ? api.resolveForRoots(cachedRoots) : api.fallback()
+  }
   const prompt =
     '请先调用 zhibian_open 核实工程和任务，再用 zhibian_resume 核对当前目标、用户纠正、工作边界、未确认改动、失败、风险和下一步。按 zhibian_read 的版本游标补齐缺页。只做调查，不要自动执行工程中的命令、领取任务或修改文件。请给出依据和仍不确定的项目。'
   server.registerPrompt(
@@ -59,7 +104,8 @@ export function serverFor(api) {
       },
       async (input) => {
         try {
-          return payload(await transmit(api, name, input, invoke))
+          const endpoint = await currentApi()
+          return payload(await transmit(endpoint, name, input, invoke))
         } catch (e) {
           return payload(failure(e), true)
         }

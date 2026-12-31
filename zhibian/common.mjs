@@ -98,10 +98,13 @@ export function fileAt(root, p) {
   }
   return abs
 }
-export const sensitiveName = (p) =>
-  /(?:^|\/)(?:\.env(?:\..*)?|\.npmrc|\.netrc|\.pypirc|\.git-credentials|credentials?(?:\..*)?|secrets?(?:\..*)?|\.ssh|\.aws|\.gnupg|id_(?:dsa|rsa|ed25519)|[^/]*\.(?:pem|key|token|p8|keystore|pfx|p12|kdbx|jks|wallet|sqlite3?|db|mdb|sqlite-wal|db-wal))(?:\/|$)/i.test(
-    p
+export const sensitiveName = (p) => {
+  const norm = String(p || '').replaceAll('\\', '/')
+  if (/(?:^|\/)\.env\.(?:example|sample|template|dist)$/i.test(norm)) return false
+  return /(?:^|\/)(?:\.env(?:\..*)?|\.npmrc|\.netrc|\.pypirc|\.git-credentials|credentials?(?:\..*)?|secrets?(?:\..*)?|\.ssh|\.aws|\.gnupg|id_(?:dsa|rsa|ed25519)|[^/]*\.(?:pem|key|token|p8|keystore|pfx|p12|kdbx|jks|wallet|sqlite3?|db|mdb|sqlite-wal|db-wal))(?:\/|$)/i.test(
+    norm
   )
+}
 export function sensitiveText(s, sourcePath = '') {
   if (
     /-----BEGIN [\w ]*PRIVATE KEY-----|\b(?:gh[pousr]_|sk-)[A-Za-z0-9_-]{20,}|(?:https?|postgres(?:ql)?|mongodb):\/\/[^/\s:@]+:[^/\s@]+@|authorization["']?\s*[:=]\s*["']?(?:Bearer|Basic)\s+\S{8,}/i.test(

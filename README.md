@@ -1,19 +1,63 @@
 # 知变 1.3 MCP (`zhibian-mcp`)
 
-本地项目 AST 符号级影响分析、跨语言路由契约、跨 Agent 状态交接与可验证恢复 MCP 服务（已移除旧版 0.1 DSH 插件与 `scripts/review.mjs` 快照脚本，仅保留完整版 `zhibian/` MCP 核心）。
+面向 AI 编码 Agent（Claude Code、Cursor、Codex、Antigravity、Windsurf 等）与开发者的**本地项目 AST 符号级影响分析、全栈跨端路由/契约追踪、跨 Agent 状态交接与可验证恢复 MCP 服务**。
 
-## 快速运行与自检
+- **零侵入接入**：目标工程无需安装任何依赖，状态库严格隔离在工程之外（`~/.zhibian/local/<repo>-<hash8>`）。
+- **跨语言精准影响面**：支持 TypeScript/JavaScript/Vue/Svelte、Python（FastAPI/Flask/pytest）、Go（Gin/Echo/Chi/Go 1.22 `net/http`）、Java（Spring Boot）、Rust、C#、C++、Ruby、PHP、Shell/PowerShell；自动推断跨端 DTO 契约与参数化 HTTP 路由，Hub 剪枝去噪 80%+。
+- **防失误硬门禁与恢复**：并发写锁防冲突（追加型日志可共享）、未登记修改与陈旧依据硬拦截、四类运行时盲区显式披露、离线交互式 HTML 审计与 ROI 看板。
+- **单对话框严格绑定单项目**：`mcp-auto` 原生支持 MCP `roots/list` 动态绑定当前工作区 + 就近项目边界识别，避免父目录 `.git` 吞并兄弟项目或跨对话框串仓。
 
-```powershell
-npm.cmd ci --prefix zhibian --ignore-scripts
+## 环境要求
+
+- **Node.js `>= 24.15.0`**（内置 `node:sqlite`，写入模式要求 SQLite `>= 3.51.3`）
+- **Python 3**（用于 Python 静态 AST 解析）
+- **Git**（用于工作区/暂存区/HEAD 分层清点与 `diff-impact`）
+
+## 快速开始（macOS / Linux / Windows 通用）
+
+```bash
+# 1. 安装锁定依赖
+npm ci --prefix zhibian --ignore-scripts
+
+# 2. 环境自检与全量回归测试（200+ 项）
 node zhibian/cli.mjs doctor
-node zhibian/cli.mjs demo
-npm.cmd test
+npm test
+
+# 3. 零配置预览当前 Git 改动影响面（纯只读，不写状态库）
+node zhibian/cli.mjs diff-impact --root /path/to/your-repo
+node zhibian/cli.mjs diff-impact --root /path/to/your-repo --base main
+
+# 4. 生成通用 MCP 客户端配置（可选 --register 加入多工程白名单）
+node zhibian/cli.mjs init --root /path/to/your-repo --identity dev
+```
+
+### MCP 客户端接入示例（Claude Code / Cursor / Antigravity / Codex）
+
+运行 `node zhibian/cli.mjs init` 可直接生成带绝对路径的 JSON / TOML 配置。推荐使用 `mcp-auto`（自动通过 MCP `roots/list` 或当前工作目录绑定所在项目）：
+
+```json
+{
+  "mcpServers": {
+    "zhibian": {
+      "command": "node",
+      "args": ["/abs/path/to/zhibian/cli.mjs", "mcp-auto", "--identity", "agent"]
+    }
+  }
+}
+```
+
+多仓库显式白名单模式（严格要求每次调用携带 `project_key`）：
+
+```bash
+node zhibian/cli.mjs init --root /path/to/repo-a --register --key repo-a
+node zhibian/cli.mjs init --root /path/to/repo-b --register --key repo-b
+node zhibian/cli.mjs projects
 ```
 
 ## 核心文档
 
-- [完整说明](zhibian/README.md)
+- [完整使用说明与 CLI 速查](zhibian/README.md)
 - [Agent 调用与交接协议（27 工具）](zhibian/AGENT-GUIDE.md)
-- [运行、权限、存储与恢复说明](zhibian/OPERATIONS.md)
+- [权限、存储、备份恢复与排错](zhibian/OPERATIONS.md)
 - [外部证明与范围判定](zhibian/ATTESTATIONS.md)
+- [安全策略与漏洞披露](SECURITY.md) · [贡献指南](CONTRIBUTING.md) · [更新日志](CHANGELOG.md)
