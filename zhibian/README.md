@@ -2,7 +2,13 @@
 
 知变帮助开发者和 Agent 接手陌生工程、追踪多层影响、检查遗漏，并保留变更和恢复依据。Windows x64 便携包包含 Node.js、Python、语法解析器和锁定依赖。目标工程无需安装知变。其他平台可从源码评估。
 
-**当前版本 1.3.0-rc.1**　新库使用格式 3。已有早期版本记录，请先阅读 [版本兼容与受限信息](OPERATIONS.md#版本兼容与受限信息)。原 DSH 档案可只读预检后显式导入。
+**当前版本 1.3.0**　新库使用格式 3。已有早期版本记录，请先阅读 [版本兼容与受限信息](OPERATIONS.md#版本兼容与受限信息)。原 DSH 档案可只读预检后显式导入。
+
+## npm 与 MCP 客户端
+
+需要 Node.js >= 24.15.0。发布后可用 `npx -y zhibian-mcp doctor` 检查环境。客户端以 `npx` 为命令，参数为 `["-y", "zhibian-mcp", "mcp-auto", "--identity", "agent"]`。全局安装 `npm install -g zhibian-mcp` 后可直接运行 `zhibian`。下方 `Start.cmd` 和 `.\zhibian.cmd` 属于 Windows 便携包，npm 用户可将命令示例中的 `.\zhibian.cmd` 换为 `zhibian`。
+
+[Antigravity 插件与常驻规则](https://github.com/qize-auto/dsh-agent-graph/tree/main/plugins/zhibian-guard) 单独分发。启用前核对 npm 发布来源，避免重复配置同名服务。
 
 ## 先体验一次交接
 
@@ -29,19 +35,19 @@
 ```powershell
 .\zhibian.cmd doctor
 .\zhibian.cmd demo
-.\zhibian.cmd init --root "D:\Work\Example" --identity editor-a --register
+.\zhibian.cmd init --root "$HOME\Work\Example" --identity editor-a --register
 .\zhibian.cmd projects
-.\zhibian.cmd status --root "D:\Work\Example"
-.\zhibian.cmd diff-impact --root "D:\Work\Example" [--base origin/main]
-.\zhibian.cmd run-tests --root "D:\Work\Example" --cmd "npm test" --identity editor-a
-.\zhibian.cmd inspect "D:\Work\Example"
-.\zhibian.cmd config --root "D:\Work\Example" --identity editor-a --mode local
-.\zhibian.cmd mcp-auto --identity editor-a --projects "%USERPROFILE%\.zhibian\projects.json"
-.\zhibian.cmd call resume --root "D:\Work\Example" --identity editor-a
-.\zhibian.cmd report --root "D:\Work\Example" --out "D:\Reports\handover.html"
+.\zhibian.cmd status --root "$HOME\Work\Example"
+.\zhibian.cmd diff-impact --root "$HOME\Work\Example" [--base origin/main]
+.\zhibian.cmd run-tests --root "$HOME\Work\Example" --cmd "npm test" --identity editor-a
+.\zhibian.cmd inspect "$HOME\Work\Example"
+.\zhibian.cmd config --root "$HOME\Work\Example" --identity editor-a --mode local
+.\zhibian.cmd mcp-auto --identity editor-a --projects "$HOME\.zhibian\projects.json"
+.\zhibian.cmd call resume --root "$HOME\Work\Example" --identity editor-a
+.\zhibian.cmd report --root "$HOME\Work\Example" --out "$HOME\Reports\handover.html"
 ```
 
-- `mcp-auto` 会自动向上查找当前工作目录所属 Git 仓库，按仓库名隔离 `~/.zhibian/local/<repo>` 状态库，并在存在 `tools/zhibian.json` 时自动挂载契约规则；支持 `--projects` 多工程清单（非 Git 目录启动且未设 `--default-root` 时自动发现 `~/.zhibian/projects.json`）。
+- `mcp-auto` 优先识别客户端提供的工作区根目录，否则从启动目录识别就近工程。新状态库按 `~/.zhibian/local/<repo>-<hash8>` 隔离，兼容匹配的旧目录，并在存在 `tools/zhibian.json` 时自动挂载契约规则；支持 `--projects` 多工程清单（非 Git 目录启动且未设 `--default-root` 时自动发现 `~/.zhibian/projects.json`）。
 - `init` 执行环境自检并输出适配 Antigravity / Cursor / Codex 的单仓与多仓通用配置；加 `--register` 一键登记到 `~/.zhibian/projects.json`（配合 `zhibian projects` 查看/移除）。
 - `run-tests` 在工程内实跑测试命令，失败时严格 fail-closed 不登记任何通过；退出码 0 时自动从输出或命令参数精确识别实际执行的测试文件（防误盖未运行的 probe/其他测试，亦可传 `--paths` 或 `--all-tests`），并携带输出 SHA-256 摘要批量闭合测试必检项。
 - `status` 返回工程健康状态、任务活跃/过期统计、运行时盲区数与 ROI 防护指标。

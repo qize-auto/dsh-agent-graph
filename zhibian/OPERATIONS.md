@@ -14,12 +14,14 @@
 
 使用 `config` 生成客户端启动参数。`config`、`mcp` 与 `call` 的根目录、状态库、契约、权限和见证策略必须一致。规则身份不一致会返回 `POLICY_DRIFT`。迁移前先核实旧绑定，备份并使用新状态目录。
 
+以下 PowerShell 示例使用用户主目录下的独立示例目录。请按实际授权替换，确保备份、副本和密钥分别保存在符合要求的独立位置。
+
 ## 多个获准工程
 
 将 `examples/projects.json` 中的示例路径换成管理员授权路径。相对路径按清单所在目录解析。清单放在工程和状态库之外。启动时使用 `--projects` 代替单工程的 `--root` 与 `--state`。
 
 ```powershell
-.\zhibian.cmd config --projects "D:\Review\projects.json" --identity editor-a
+.\zhibian.cmd config --projects "$HOME\Review\projects.json" --identity editor-a
 ```
 
 同一 stdio 实例可以列出独立工程并显式路由。每个工程有自己的身份和状态。不同工程间需要独立核实接口。真实多仓统一工作树和在线双机切换仍需单独验证。
@@ -31,8 +33,8 @@
 以下示例在工程外空目录生成配置与各主体凭据文件。命令输出凭据路径。凭据内容应各自保管，不能粘贴进对话或变更记录。
 
 ```powershell
-Get-Content -Raw -Encoding utf8 .\examples\roles.json | .\zhibian.cmd authority --stdin --out "D:\Review\keys"
-.\zhibian.cmd config --root "D:\Work\Example" --state "D:\Review\state" --access "D:\Review\keys\authority.json" --credential "D:\Review\keys\principal-editor.token"
+Get-Content -Raw -Encoding utf8 .\examples\roles.json | .\zhibian.cmd authority --stdin --out "$HOME\Review\keys"
+.\zhibian.cmd config --root "$HOME\Work\Example" --state "$HOME\Review\state" --access "$HOME\Review\keys\authority.json" --credential "$HOME\Review\keys\principal-editor.token"
 ```
 
 | 角色 | 可用职责 |
@@ -57,7 +59,7 @@ Get-Content -Raw -Encoding utf8 .\examples\roles.json | .\zhibian.cmd authority 
 ### 本机 HTTP
 
 ```powershell
-.\zhibian.cmd http --root "D:\Work\Example" --state "D:\Review\state" --access "D:\Review\keys\authority.json" --port 0
+.\zhibian.cmd http --root "$HOME\Work\Example" --state "$HOME\Review\state" --access "$HOME\Review\keys\authority.json" --port 0
 ```
 
 启动时输出 `http://127.0.0.1:<端口>/mcp`。支持 Streamable HTTP 的客户端在每次请求中以 Bearer 方式提供个人凭据。端口 0 自动分配。仅限回环，不启用公网监听。原来的 stdio 模式无须启动 HTTP。
@@ -74,10 +76,10 @@ Get-Content -Raw -Encoding utf8 .\examples\roles.json | .\zhibian.cmd authority 
 备份未加密，目录必须由管理员控制访问。基线、源文件、工作材料、权限凭据和业务数据库应分别按项目既有策略保护。以下示例使用默认单人模式。启用凭据时备份和提取还需同一 `--access` 和恢复管理员的 `--credential`，另建现场需同时具备协调者角色。
 
 ```powershell
-.\zhibian.cmd backup --state "D:\Review\state" --out "E:\Backup\snapshot-A"
-.\zhibian.cmd verify --archive "E:\Backup\snapshot-A" --manifest "替换为实际摘要"
-.\zhibian.cmd extract --archive "E:\Backup\snapshot-A" --manifest "替换为实际摘要" --restore "D:\Work\Example-restored"
-.\zhibian.cmd fork --archive "E:\Backup\snapshot-A" --manifest "替换为实际摘要" --root "D:\Work\Example-restored" --state "D:\Review\restored-state"
+.\zhibian.cmd backup --state "$HOME\Review\state" --out "$HOME\Backup\snapshot-A"
+.\zhibian.cmd verify --archive "$HOME\Backup\snapshot-A" --manifest "替换为实际摘要"
+.\zhibian.cmd extract --archive "$HOME\Backup\snapshot-A" --manifest "替换为实际摘要" --restore "$HOME\Work\Example-restored"
+.\zhibian.cmd fork --archive "$HOME\Backup\snapshot-A" --manifest "替换为实际摘要" --root "$HOME\Work\Example-restored" --state "$HOME\Review\restored-state"
 ```
 
 1. 将 `backup` 返回的 `manifest` 单独保存。`verify` 未提供外部值时只能核对包内一致性。检查事件数、最新可用检查点、遗漏项与原授权主体。
@@ -108,7 +110,7 @@ TypeScript 和 JavaScript 使用语法树。Python 使用独立解释器读取 A
 独立管理员已经将完整备份存入获准的 Amazon S3 版本化存储时，可参照 [清单示例](examples/storage.json) 提供两个真实对象的具体版本、账户、区域和批准的最低保留截止时间。另需安装受信 AWS CLI v2，提供只读的独立管理员配置。管理员专用命令如下。
 
 ```powershell
-.\zhibian.cmd verify-storage --archive "E:\Backup\snapshot-A" --manifest "替换为实际摘要" --storage "D:\Review\approved-versions.json" --aws "C:\Program Files\Amazon\AWSCLIV2\aws.exe"
+.\zhibian.cmd verify-storage --archive "$HOME\Backup\snapshot-A" --manifest "替换为实际摘要" --storage "$HOME\Review\approved-versions.json" --aws (Get-Command aws.exe -CommandType Application).Source
 ```
 
 该命令会发出只读的 [HeadObject](https://docs.aws.amazon.com/cli/latest/reference/s3api/head-object.html)、[GetObjectRetention](https://docs.aws.amazon.com/cli/latest/reference/s3api/get-object-retention.html) 和 [GetObject](https://docs.aws.amazon.com/cli/latest/reference/s3api/get-object.html) 请求。核对版本、长度、COMPLIANCE 模式与到期时间，并在临时目录回读对应字节。临时目录必须允许存放授权材料。程序不会上传归档、设置锁定或替管理员选择保留期。对象版本核验不能证明管理员、故障域、副本、恢复演练满足全部独立条件。了解具体限制可阅读 [Amazon S3 Object Lock 说明](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html)。
@@ -123,10 +125,10 @@ TypeScript 和 JavaScript 使用语法树。Python 使用独立解释器读取 A
 从已经核验的本地备份生成副本，使用与工程、备份、介质分离的密钥文件。副本库应位于本机可安全使用 SQLite 的本地卷或已挂载离线介质。不要让多个主机同时写共享目录，也不要把密钥交给 MCP 客户端。密钥丢失、介质损坏或系统权限不可用时，需使用其他已验证副本。
 
 ```powershell
-.\zhibian.cmd replica-key --out "D:\Protected\orders.key"
-.\zhibian.cmd replicate --archive "E:\Backup\snapshot-A" --manifest "替换为摘要" --replica "F:\OrdersCopy" --key "D:\Protected\orders.key"
-.\zhibian.cmd replica-status --replica "F:\OrdersCopy" --key "D:\Protected\orders.key"
-.\zhibian.cmd receive --replica "F:\OrdersCopy" --key "D:\Protected\orders.key" --manifest "替换为摘要" --out "E:\Recovered\snapshot-A"
+.\zhibian.cmd replica-key --out "$HOME\Protected\orders.key"
+.\zhibian.cmd replicate --archive "$HOME\Backup\snapshot-A" --manifest "替换为摘要" --replica "$HOME\OrdersCopy" --key "$HOME\Protected\orders.key"
+.\zhibian.cmd replica-status --replica "$HOME\OrdersCopy" --key "$HOME\Protected\orders.key"
+.\zhibian.cmd receive --replica "$HOME\OrdersCopy" --key "$HOME\Protected\orders.key" --manifest "替换为摘要" --out "$HOME\Recovered\snapshot-A"
 ```
 
 - 每批默认传送 128 个分块，每块 128 KiB。`remaining` 大于零时用相同命令补传。重复块经验证后跳过。`latest_announced` 表示已登记的最高序号，`verified_through` 表示能完整还原且摘要匹配的最高序号。
@@ -137,7 +139,7 @@ TypeScript 和 JavaScript 使用语法树。Python 使用独立解释器读取 A
 
 ## 同一人员使用多个 Agent
 
-可为每个客户端单独执行 `client-key --out "D:\Protected\editor-a.token"`。在该客户端的 `config`、`mcp`、`watch` 与 `call` 启动参数中加入 `--run-key "D:\Protected\editor-a.token"`。文件应存放在工程、状态库和副本以外，仅由对应宿主读取。不同密钥不能接续同一份有效租约。重启复用原密钥，跨客户端切换需正常交接或等待租约释放。若启用了个人凭据，换发凭据也会使旧客户端资格失效。
+可为每个客户端单独执行 `client-key --out "$HOME\Protected\editor-a.token"`。在该客户端的 `config`、`mcp`、`watch` 与 `call` 启动参数中加入 `--run-key "$HOME\Protected\editor-a.token"`。文件应存放在工程、状态库和副本以外，仅由对应宿主读取。不同密钥不能接续同一份有效租约。重启复用原密钥，跨客户端切换需正常交接或等待租约释放。若启用了个人凭据，换发凭据也会使旧客户端资格失效。
 
 同一个主体不能给自己发交接单。需要两个客户端以同一人员身份互换时，使用独立主体名并在角色配置中绑定同一 `person`。它们可以交接任务，但不具备相互独立批准的资格。失联交接可在旧租约到期后由原指定接收者用 `claim/takeover` 处理，须提供原因、当前代次、依据和已核实的必读清单。
 

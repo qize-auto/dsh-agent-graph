@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "zhibian": {
+      "command": "npx",
+      "args": ["-y", "zhibian-mcp", "mcp-auto", "--identity", "agent"]
+    }
+  }
+}

@@ -24,23 +24,44 @@ node zhibian/cli.mjs doctor
 npm test
 
 # 3. 零配置预览当前 Git 改动影响面（纯只读，不写状态库）
-node zhibian/cli.mjs diff-impact --root /path/to/your-repo
-node zhibian/cli.mjs diff-impact --root /path/to/your-repo --base main
+node zhibian/cli.mjs diff-impact --root .
+node zhibian/cli.mjs diff-impact --root . --base main
 
 # 4. 生成通用 MCP 客户端配置（可选 --register 加入多工程白名单）
-node zhibian/cli.mjs init --root /path/to/your-repo --identity dev
+node zhibian/cli.mjs init --root . --identity dev
 ```
 
-### MCP 客户端接入示例（Claude Code / Cursor / Antigravity / Codex）
+## 安装与插件市场
 
-运行 `node zhibian/cli.mjs init` 可直接生成带绝对路径的 JSON / TOML 配置。推荐使用 `mcp-auto`（自动通过 MCP `roots/list` 或当前工作目录绑定所在项目）：
+**1.3.0 待发布。** 当前可从源码运行。发布者确认 npm 包归属并发布后，再启用依赖该包的市场插件。不要在包来源未确认时运行自动安装命令。
+
+### Antigravity 插件
+
+[知变复核与审计](plugins/zhibian-guard/README.md) 是独立插件。上架后在插件市场搜索 `zhibian-guard`，安装并启用。宿主读取 `rules/AGENTS.md`，按需加载 `zhibian-workflow`，并通过 `mcp_config.json` 启动 MCP。需要 Node.js >= 24.15.0、npm 和 npx。若已手动注册同名服务，请只启用一个入口。
+
+首次请求“只读核对当前工程和解析缺口”，确认 `zhibian_open` 返回预期根目录。登记后外置库会保存授权文件和版本。切换工作区后重新核对，多个根目录时按目标明确选择 `project_key`。
+
+从仓库根目录检查插件和 npm 包（检查不安装插件）：
+
+```bash
+agy plugin validate plugins/zhibian-guard --strict
+npm pack ./zhibian --dry-run
+```
+
+市场提交时以 `plugins/zhibian-guard` 为插件根目录，保留其子目录结构。npm 分发目标为 `zhibian` 子包，仓库根包保持私有。部分 npm 版本执行 `npm pack --dry-run --prefix zhibian` 时仍选择当前目录，务必核对输出名为 `zhibian-mcp`。
+
+### 其他 MCP 客户端
+
+从源码接入时，在仓库根目录执行 `node zhibian/cli.mjs init --root . --identity agent`，按输出选择 `mcp-auto` 配置。客户端提供 `roots/list` 时可动态绑定工作区，否则需确保启动目录或工程清单正确。
+
+npm 发布后可用 `npx -y zhibian-mcp doctor` 自检。支持 JSON 的客户端可复用以下配置。使用 TOML 的客户端可填写相同命令和参数。
 
 ```json
 {
   "mcpServers": {
     "zhibian": {
-      "command": "node",
-      "args": ["/abs/path/to/zhibian/cli.mjs", "mcp-auto", "--identity", "agent"]
+      "command": "npx",
+      "args": ["-y", "zhibian-mcp", "mcp-auto", "--identity", "agent"]
     }
   }
 }
@@ -49,8 +70,8 @@ node zhibian/cli.mjs init --root /path/to/your-repo --identity dev
 多仓库显式白名单模式（严格要求每次调用携带 `project_key`）：
 
 ```bash
-node zhibian/cli.mjs init --root /path/to/repo-a --register --key repo-a
-node zhibian/cli.mjs init --root /path/to/repo-b --register --key repo-b
+node zhibian/cli.mjs init --root ../repo-a --register --key repo-a
+node zhibian/cli.mjs init --root ../repo-b --register --key repo-b
 node zhibian/cli.mjs projects
 ```
 

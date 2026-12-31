@@ -2,7 +2,14 @@
 
 All notable changes to Zhibian (`zhibian-mcp`) are documented in this file.
 
-## [1.3.0-rc.1] - Unreleased (Hardened Release Candidate)
+## [1.3.0] - Unreleased
+
+### Distribution
+- Added the standalone [Antigravity plugin](plugins/zhibian-guard/README.md) with persistent rules, the `zhibian-workflow` skill and an MCP server using `npx -y zhibian-mcp mcp-auto --identity agent`. Validate with `agy plugin validate plugins/zhibian-guard --strict`. Verify npm ownership and publish the package before enabling the marketplace integration.
+- Prepared the MIT-licensed `zhibian-mcp` subpackage for Node.js >= 24.15.0. Check the manifest with `npm pack ./zhibian --dry-run`. The root workspace remains private. After publication, use `npx -y zhibian-mcp doctor` to check the installation.
+- Replaced machine-specific example paths with user-relative or manifest-relative paths. See [installation instructions](README.md#安装与插件市场).
+
+## [1.3.0-rc.1] - Release candidate
 
 ### Added
 - **Dynamic MCP Workspace Binding (`roots/list`) & Project-Boundary Isolation**: `mcp-auto` negotiates active workspace roots via MCP `roots/list` (with `roots/list_changed` refresh), stops at nested standalone project roots instead of swallowing sibling repos under a parent `.git`, and prevents same-basename state directory collisions via `<repo>-<hash8>` hashing (backward-compatible with existing single-repo directories).

@@ -40,7 +40,7 @@
 ```json
 {
   "version": 1,
-  "directory": "D:\\TrustedReceipts\\orders",
+  "directory": "替换为管理员专管的回执目录绝对路径",
   "datasets": ["orders"],
   "issuers": [
     {"name":"backup","domain":"storage","roles":["checkpoint","replay"],"key":"替换为存储公钥"},

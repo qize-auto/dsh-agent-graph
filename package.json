@@ -1,6 +1,6 @@
 {
   "name": "zhibian-mcp-workspace",
-  "version": "1.3.0-rc.1",
+  "version": "1.3.0",
   "private": true,
   "description": "知变 1.3 MCP · 本地项目分析、跨 Agent 交接与可验证恢复",
   "type": "module",
