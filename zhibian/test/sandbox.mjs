@@ -13,7 +13,8 @@ export function sandbox(
     'd.ts': 'export const d=4',
   }
 ) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'z-integration-'))
+  // Match the CLI when the runner uses a symlink or a Windows short name for its temp directory.
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'z-integration-')))
   const root = path.join(dir, 'source'),
     state = path.join(dir, 'store')
   fs.mkdirSync(root)
