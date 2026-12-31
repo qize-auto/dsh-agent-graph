@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:zhibian:design:retention-manifest:2.0",
-  "title": "知变 1.2 · 保存和回读核查视图 2.0",
-  "description": "事件载荷、对象清单和独立证明分别存放。视图不可自授受管能力。外部回执必须独立查证。",
+  "title": "Zhibian retention and readback view 2.0",
+  "description": "Event payloads, object manifests and external evidence are stored separately. Validate external receipts independently.",
   "type": "object",
   "properties": {
     "schema_version": {

@@ -50,16 +50,16 @@ function distinctDirs(dir, ...others) {
     ensure(
       !inside(dir, folder) && !inside(folder, dir),
       'OUT_OF_SCOPE',
-      '请提供互相独立的工程、状态、归档和恢复目录'
+      'Keep project, state, archive and restore directories separate.'
     )
   }
 }
 function newTarget(dest) {
-  ensure(!fs.existsSync(dest), 'EXISTS', '目标已存在，请指定新目录')
+  ensure(!fs.existsSync(dest), 'EXISTS', 'The destination exists. Choose a new directory.')
   return fs.mkdtempSync(path.join(path.dirname(dest), '.zhibian-partial-'))
 }
 function publish(stage, dest) {
-  ensure(!fs.existsSync(dest), 'EXISTS', '目标已有其他内容，临时副本保留')
+  ensure(!fs.existsSync(dest), 'EXISTS', 'The destination is occupied. The temporary copy was retained.')
   fs.renameSync(stage, dest)
 }
 export function operator(s, settings, state) {
@@ -69,13 +69,13 @@ export function operator(s, settings, state) {
     env.binding === (s.authority || 'shared-local') &&
       (!env.authenticated || env.roles.includes('archivist')),
     'ACCESS_DENIED',
-    '请使用该项目的恢复管理凭据'
+    'Supply the recovery administrator credentials for this project.'
   )
   checkAuthority(s, env, false)
 }
 function integrity(l) {
   const a = l.audit()
-  ensure(a.valid, 'INTEGRITY', '账本或原件校验失败', a.failures)
+  ensure(a.valid, 'INTEGRITY', 'Ledger or object verification failed.', a.failures)
   return a
 }
 export async function saveBackup(settings) {
@@ -86,7 +86,7 @@ export async function saveBackup(settings) {
   try {
     if (settings.rebuild) recovered = source.read(() => rebuildProjection(source))
     const s = recovered?.state || source.read(() => source.data())
-    ensure(s.project_id, 'NOT_ENROLLED', '项目尚未登记')
+    ensure(s.project_id, 'NOT_ENROLLED', 'Project not enrolled.')
     operator(s, settings, state)
     distinctDirs(dest, state, s.root)
     stage = newTarget(dest)
@@ -100,7 +100,7 @@ export async function saveBackup(settings) {
     single.exec('PRAGMA trusted_schema=OFF; PRAGMA journal_mode=DELETE')
     if (recovered) {
       const head = single.prepare('SELECT hash FROM events ORDER BY seq DESC LIMIT 1').get()
-      ensure(head?.hash === recovered.head, 'STALE_REVISION', '复制过程中历史已前进，请重新执行恢复')
+      ensure(head?.hash === recovered.head, 'STALE_REVISION', 'History advanced during copying. Restart recovery.')
       single.prepare('INSERT OR REPLACE INTO head(id,value) VALUES(1,?)').run(recovered.raw)
     }
   } finally {
@@ -139,13 +139,13 @@ function verifyBundle(dir, expected) {
     ensure(
       stat.isFile() && !stat.isSymbolicLink() && stat.nlink === 1,
       'STATE_CONFLICT',
-      '归档文件不能为链接'
+      'Archive files cannot be links.'
     )
   }
   ensure(
     fs.readdirSync(dir).every((p) => ['manifest.json', 'zhibian.sqlite'].includes(p)),
     'INTEGRITY',
-    '归档目录含不明附加文件'
+    'Unexpected files in the archive directory.'
   )
   const value = JSON.parse(fs.readFileSync(record, 'utf8'))
   const manifest = digest(value)
@@ -155,7 +155,7 @@ function verifyBundle(dir, expected) {
       fs.statSync(file).size === value.bytes &&
       fileDigest(file) === value.sha256,
     'INTEGRITY',
-    '备份清单或文件校验未通过'
+    'Backup manifest or file verification failed.'
   )
   return { ...value, manifest }
 }
@@ -174,7 +174,7 @@ export function useBackup(action, settings) {
         data.project_id === s.project_id &&
         data.workspace_id === s.workspace_id,
       'INTEGRITY',
-      '归档序号或项目不一致'
+      'Archive sequence or project mismatch.'
     )
     if (action === 'verify') return { ...data, valid: true, matched_external_digest: !!settings.manifest }
     if (action === 'fork') return fork(s, dir, settings, data)
@@ -182,7 +182,7 @@ export function useBackup(action, settings) {
     distinctDirs(restore, dir, s.root)
     const checkpoint_id = settings.checkpoint || s.last_checkpoint
     const cp = s.checkpoints[checkpoint_id]
-    ensure(cp, 'UNKNOWN_CHECKPOINT', '未找到恢复点')
+    ensure(cp, 'UNKNOWN_CHECKPOINT', 'Recovery point not found.')
     return restoreCopy(
       l,
       s,
@@ -201,15 +201,15 @@ function fork(s, dir, settings, data) {
   distinctDirs(dest, s.root, dir)
   const api = createService({ ...settings, root, state: dest, host: 'recovery' })
   const env = api.env
-  ensure(s.policy === env.policyHash, 'POLICY_DRIFT', '请提供原权限和分析规则')
+  ensure(s.policy === env.policyHash, 'POLICY_DRIFT', 'Supply the original access and analysis policies.')
   if (env.authenticated)
-    ensure(env.admin && env.roles.includes('archivist'), 'ACCESS_DENIED', '重新登记需要协调者和恢复角色')
+    ensure(env.admin && env.roles.includes('archivist'), 'ACCESS_DENIED', 'Re-enrollment requires coordinator and archivist roles.')
   const snap = stableScan(root, { ...env, capture: true })
   const source = new Ledger(dir, false, true)
   const checkpoint_id = settings.checkpoint || s.last_checkpoint
   try {
     const cp = s.checkpoints[checkpoint_id]
-    ensure(cp, 'UNKNOWN_CHECKPOINT', '找不到检查点')
+    ensure(cp, 'UNKNOWN_CHECKPOINT', 'Checkpoint not found.')
     const wanted = source.json(cp.manifest).layers.working
     const actual = new Map(snap.files.map((f) => [f.rel, f.hash]))
     ensure(
@@ -218,7 +218,7 @@ function fork(s, dir, settings, data) {
         !snap.gaps.length &&
         !snap.excluded.length,
       'RESTORE_MISMATCH',
-      '请先将指定检查点恢复到空目录，核对工作层每一个字节'
+      'Restore the selected checkpoint into an empty directory and verify the working files byte for byte.'
     )
   } finally {
     source.close()
@@ -228,12 +228,12 @@ function fork(s, dir, settings, data) {
   const stage = newTarget(dest)
   const target = path.join(stage, 'zhibian.sqlite')
   fs.copyFileSync(path.join(dir, 'zhibian.sqlite'), target, fs.constants.COPYFILE_EXCL)
-  ensure(fileDigest(target) === data.sha256, 'INTEGRITY', '复制备份时发生变化')
+  ensure(fileDigest(target) === data.sha256, 'INTEGRITY', 'The backup changed while being copied.')
   const migration = new DatabaseSync(target)
   try {
     migration.exec('PRAGMA trusted_schema=OFF')
     const version = migration.prepare('PRAGMA user_version').get().user_version
-    ensure(READABLE_VERSIONS.includes(version), 'UNSUPPORTED_SCHEMA', '未知归档版本')
+    ensure(READABLE_VERSIONS.includes(version), 'UNSUPPORTED_SCHEMA', 'Unknown archive version.')
     if (version !== DATABASE_VERSION) migration.exec('PRAGMA user_version=' + DATABASE_VERSION)
   } finally {
     migration.close()
@@ -304,7 +304,7 @@ function fork(s, dir, settings, data) {
           t.previous_baseline = t.baseline_ref
           if (t.status !== 'cancelled') {
             t.status = 'paused'
-            t.notes.push('由离线备份另建现场。需重新领取并复核授权和未捕获工作。')
+            t.notes.push('Forked from an offline backup. Reacquire the task and review permissions and uncaptured work.')
             installRequirements(q, t, t.criteria)
           }
         }
@@ -313,7 +313,7 @@ function fork(s, dir, settings, data) {
           if (['prepared', 'staged'].includes(i.status)) i.status = 'archived'
         for (const e of Object.values(q.evidence)) {
           if (!e.revoked && !e.invalidated && e.result === 'pass')
-            staleEvidence(q, q.tasks[e.task], e, '离线恢复重验')
+            staleEvidence(q, q.tasks[e.task], e, 'Offline recovery verification')
         }
         restoreRemovalChecks(q)
         refreshRetirements(q)
@@ -338,7 +338,7 @@ function fork(s, dir, settings, data) {
         if (diff.roots.length) {
           const assigned = createTask(
             q,
-            { goal: '复核所选恢复点与最新归档之间的差异', criteria: ['核对恢复时点、保留内容和未完成事项'] },
+            { goal: 'Review differences between the chosen checkpoint and the latest archive', criteria: ['Check the recovery point, retained files and pending work'] },
             env,
             g
           )
@@ -346,15 +346,15 @@ function fork(s, dir, settings, data) {
           task.owner = null
           task.until = 0
           task.status = 'paused'
-          task.next = '先确认恢复时点及未包含的内容，再复核历史差异。'
+          task.next = 'Confirm the recovery point and exclusions before reviewing historical changes.'
           reconciliation_task = task.task_id
           q.graph_ref = out.save(previous)
-          appendDelta(q, previous, g, task, 'recovery', '离线恢复差异', out, { recovery: true })
+          appendDelta(q, previous, g, task, 'recovery', 'Offline recovery differences', out, { recovery: true })
         }
         q.current = g.snapshot_id
         q.graph_version = g.graph_version
         q.graph_ref = out.save(g)
-        const cp = checkpoint(out, snap, q, null, env, { reason: '恢复工作层后重建现场' })
+        const cp = checkpoint(out, snap, q, null, env, { reason: 'Rebuild the workspace after restoring the working files' })
         q.current_checkpoint = cp.checkpoint_id
         q.initial_checkpoint = cp.checkpoint_id
         q.initial = g.snapshot_id

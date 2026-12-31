@@ -9,7 +9,8 @@
   --paper: #fff;
   --teal: #137769;
   font:
-    15px/1.65 'Segoe UI',
+    15px/1.6 system-ui,
+    'Segoe UI',
     'Microsoft YaHei UI',
     'PingFang SC',
     sans-serif;
@@ -82,7 +83,7 @@ footer {
   gap: 11px;
   font-weight: 750;
   font-size: 24px;
-  letter-spacing: 2px;
+  letter-spacing: -0.025em;
   white-space: nowrap;
 }
 .mark {
@@ -252,7 +253,7 @@ footer {
 }
 .metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   padding: 16px 18px;
   margin-bottom: 20px;
@@ -383,6 +384,7 @@ select {
 input {
   flex: 1;
   min-width: 140px;
+  max-width: 100%;
 }
 .action,
 .pager button {
@@ -483,7 +485,7 @@ footer {
 }
 .log {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-columns: 92px minmax(0, 1fr);
   gap: 16px;
 }
 .log strong {
@@ -527,13 +529,19 @@ footer {
   .metric {
     padding: 16px 20px;
   }
-  .metric:nth-child(3) {
-    border-left: none;
+  .metric:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
   }
-  .metric:nth-child(n + 3) {
-    border-top: 1px solid var(--line);
+  nav {
+    flex-wrap: wrap;
+    column-gap: 18px;
+    row-gap: 0;
+    padding-block: 5px;
   }
   nav button {
+    padding-block: 8px;
     font-size: 14px;
   }
   .panel {

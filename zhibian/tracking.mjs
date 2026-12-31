@@ -328,7 +328,7 @@ export function replayPropagation(s, t, l, batchSize = 500) {
   ensure(
     Number.isInteger(batchSize) && batchSize > 0 && batchSize <= 500,
     'INVALID_INPUT',
-    '每批处理 1 至 500 个起点'
+    'Process 1 to 500 starting points per batch.'
   )
   const jobs = s.changesets.filter((x) => s.unsettled.includes(x.id) && x.task === t.task_id)
   const progress = []
@@ -336,7 +336,7 @@ export function replayPropagation(s, t, l, batchSize = 500) {
   let remaining = batchSize
   for (const job of jobs.slice(0, 8)) {
     if (!remaining) break
-    ensure(job.previous_graph && job.result_graph, 'MISSING_GRAPH', '缺少该轮前后图，不允许跳过')
+    ensure(job.previous_graph && job.result_graph, 'MISSING_GRAPH', 'Missing before or after graph. This round cannot be skipped.')
     const before = l.json(job.previous_graph)
     const after = l.json(job.result_graph)
     // Each BFS visits every edge at most once per root, for hard and combined paths separately.
@@ -353,7 +353,7 @@ export function replayPropagation(s, t, l, batchSize = 500) {
       slice: { start, end, roots: job.roots },
       more,
     })
-    ensure(job.incomplete === more, 'INCOMPLETE_ROOT', '重放未完成，请核对该轮影响图')
+    ensure(job.incomplete === more, 'INCOMPLETE_ROOT', 'Replay incomplete. Check the impact graph for this round.')
     remaining -= end - start
     job.replay_cursor = end
     progress.push({ delta: job.id, processed: end, total })
@@ -417,30 +417,30 @@ export function recordProof(s, t, input, graph, actor) {
       ensure(
         members.every((x) => x?.task === t.task_id) && members.some((x) => !x.revoked),
         'UNKNOWN_EVIDENCE',
-        '批次不存在或已撤销'
+        'The batch is missing or revoked.'
       )
       for (const x of members) if (!x.revoked) staleEvidence(s, t, x, detail)
       return { revoked: input.evidence_id, evidence_ids: batch }
     }
     const entry = s.evidence[input.evidence_id]
-    ensure(entry && entry.task === t.task_id && !entry.revoked, 'UNKNOWN_EVIDENCE', '没有可撤销的对应证明')
+    ensure(entry && entry.task === t.task_id && !entry.revoked, 'UNKNOWN_EVIDENCE', 'No matching evidence to revoke.')
     staleEvidence(s, t, entry, detail)
     return { revoked: entry.id }
   }
-  ensure(['pass', 'fail', 'note'].includes(action), 'INVALID_INPUT', '无效的证据动作')
+  ensure(['pass', 'fail', 'note'].includes(action), 'INVALID_INPUT', 'Invalid evidence action.')
   const ps = distinct(input.paths || [])
-  ensure(ps.length && ps.length <= 100, 'INVALID_INPUT', '请提供已检查的对象')
+  ensure(ps.length && ps.length <= 100, 'INVALID_INPUT', 'Specify the objects you checked.')
   const deps = distinct((input.depends_on || []).flatMap((k) => s.proofBatches?.[k] || [k]))
   for (const k of deps) {
     const src = s.evidence[k]
     ensure(
       src && src.result === 'pass' && !src.revoked && !src.invalidated,
       'STALE_EVIDENCE',
-      '证据依赖缺失、撤销或已失效'
+      'An evidence dependency is missing, revoked or stale.'
     )
   }
   const inputs = distinct(input.inputs || [])
-  for (const p of inputs) ensure(Object.hasOwn(graph.nodes, p), 'UNKNOWN_PATH', '无法绑定输入对象')
+  for (const p of inputs) ensure(Object.hasOwn(graph.nodes, p), 'UNKNOWN_PATH', 'Cannot bind the input object.')
   const relevant = Object.values(s.obligations).filter(
     (o) => o.task === t.task_id && ps.includes(o.object) && o.state !== 'closed'
   )
@@ -458,13 +458,13 @@ export function recordProof(s, t, input, graph, actor) {
             )
         ),
       'UNKNOWN_PATH',
-      '证据目标不存在 ' + p
+      'Missing evidence target: ' + p
     )
     if (action !== 'pass') continue
     ensure(
       input.requirement !== 'scope_exception',
       'ACCESS_DENIED',
-      '越界差异须单独核定归属，普通验证不能清除'
+      'Attribute out-of-scope changes separately. Ordinary verification cannot clear them.'
     )
     let obligations = objs.filter((o) =>
       input.requirement ? o.claim === input.requirement : o.claim === 'inspect'
@@ -474,25 +474,25 @@ export function recordProof(s, t, input, graph, actor) {
       ensure(
         identifier || obligations.length === 1,
         'AMBIGUOUS_RETIREMENT',
-        '同一路径有多次删除，请提供 retirement.id'
+        'Multiple removals share this path. Supply retirement.id.'
       )
       if (identifier) {
         const receipt = s.retirements?.find((x) => x.id === identifier && x.path === p)
         obligations = obligations.filter((o) => receipt && o.retirement_delta === receipt.delta)
-        ensure(obligations.length === 1, 'WRONG_BASELINE', '所选删除原件与待复核事项不符')
+        ensure(obligations.length === 1, 'WRONG_BASELINE', 'The selected original does not match the pending removal.')
       }
     }
-    ensure(obligations.length, 'UNKNOWN_REQUIREMENT', '指定要满足的有效义务或使用 note 只登记依据', {
+    ensure(obligations.length, 'UNKNOWN_REQUIREMENT', 'Specify an open requirement or use note to record observations.', {
       path: p,
       requirements: objs.map((r) => r.claim),
     })
-    if (ps.length > 1) ensure(input.details?.[p]?.trim(), 'MISSING_EVIDENCE', '多个对象须逐项提供说明')
+    if (ps.length > 1) ensure(input.details?.[p]?.trim(), 'MISSING_EVIDENCE', 'Provide details for every object.')
     for (const ob of obligations) {
       if (ob.claim === 'inspect_recovery')
         ensure(
           s.origin?.checkpoint_id && input.checkpoint_id === s.origin.checkpoint_id,
           'WRONG_BASELINE',
-          '请引用选定的原恢复点，并核对时间差异'
+          'Reference the original recovery point and verify the time difference.'
         )
       if (ob.claim === 'confirm_removal') {
         ensure(
@@ -501,7 +501,7 @@ export function recordProof(s, t, input, graph, actor) {
             input.retirement?.consumer_check &&
             input.retirement?.data,
           'MISSING_RETIREMENT',
-          '删除须提供最后版本、原因、调用方与数据处置依据'
+          'For removal, provide the last version, reason, consumers and data disposition.'
         )
       }
       selected.push(ob)
@@ -531,7 +531,7 @@ export function recordProof(s, t, input, graph, actor) {
   }
   if (action === 'fail') {
     const broken = distinct([...(input.violates || []), ...t.criteria.filter((c) => c === evidence.claim)])
-    for (const q of broken) ensure(t.criteria.includes(q), 'UNKNOWN_REQUIREMENT', '找不到失败所对应的原承诺')
+    for (const q of broken) ensure(t.criteria.includes(q), 'UNKNOWN_REQUIREMENT', 'The original commitment for this failure was not found.')
     const impacted = Object.values(s.evidence).filter(
       (e) =>
         e.task === t.task_id &&
@@ -572,14 +572,14 @@ export function recordProof(s, t, input, graph, actor) {
           (prev.environment || 'local') === evidence.environment &&
           prev.paths.every((p) => ps.includes(p)),
         'RETEST_SCOPE',
-        '复验须匹配原失败对象、方法和环境'
+        'Retest the same object with the original method and environment.'
       )
       prev.resolved = evidence.id
     }
     ensure(
       failures.every((x) => x.resolved),
       'RETEST_REQUIRED',
-      '请明确复测的失败证据编号',
+      'Specify the failed evidence ID to retest.',
       { failures: failures.map((x) => x.id) }
     )
     const requested = new Set(input.cause_ids || [])
@@ -588,7 +588,7 @@ export function recordProof(s, t, input, graph, actor) {
       for (const ob of Object.values(s.obligations)) {
         for (const cause of ob.remaining) {
           if (!requested.has(cause.id)) continue
-          ensure(!owners.has(cause.id), 'AMBIGUOUS_CAUSE', '旧原因编号对应多个对象，请按单个对象完整核对')
+          ensure(!owners.has(cause.id), 'AMBIGUOUS_CAUSE', 'The old cause ID covers multiple objects. Verify each object separately.')
           owners.add(cause.id)
         }
       }
@@ -596,11 +596,11 @@ export function recordProof(s, t, input, graph, actor) {
     ensure(
       [...requested].every((c) => selected.some((o) => o.remaining.some((x) => x.id === c))),
       'UNKNOWN_CAUSE',
-      '原因不属于当前未结义务'
+      'The cause is outside the current obligation.'
     )
     for (const ob of selected) {
       const cover = ob.remaining.filter((c) => !requested.size || requested.has(c.id))
-      ensure(cover.length, 'UNKNOWN_CAUSE', '证据未覆盖所选对象')
+      ensure(cover.length, 'UNKNOWN_CAUSE', 'Evidence does not cover the selected object.')
       evidence.cause_ids.push(...cover.map((c) => c.id))
       evidence.requirements.push(ob.id)
       ob.remaining = ob.remaining.filter((c) => !cover.includes(c))
@@ -653,7 +653,7 @@ export function refreshParents(s) {
     if (!parent || parent.status !== 'done') continue
     parent.status = 'blocked'
     parent.disposition = null
-    parent.notes.push('下级任务重新进入未结状态 ' + active[i].task_id)
+    parent.notes.push('Subtask reopened: ' + active[i].task_id)
     parent.rev++
     installRequirements(s, parent, parent.criteria)
     active.push(parent)
@@ -882,13 +882,13 @@ export function verificationJob(s, t, a, g, env) {
     ensure(
       !['confirm_removal', 'scope_exception', 'inspect_recovery'].includes(a.requirement),
       'INVALID_INPUT',
-      '退役、归属与恢复须走对应的专项复核'
+      'Use dedicated reviews for removal, attribution and recovery.'
     )
     const paths = distinct(a.paths || [])
     ensure(
       paths.length && paths.length <= 100 && paths.every((p) => Object.hasOwn(g.nodes, p)),
       'UNKNOWN_PATH',
-      '请选择需要验证的对象'
+      'Select objects to verify.'
     )
     job = {
       id: id('job'),
@@ -903,14 +903,14 @@ export function verificationJob(s, t, a, g, env) {
     }
     s.jobs[job.id] = job
   } else {
-    ensure(job && job.task === t.task_id && job.status === 'pending', 'UNKNOWN_JOB', '未找到该任务的在途验证')
+    ensure(job && job.task === t.task_id && job.status === 'pending', 'UNKNOWN_JOB', 'No verification job is running for this task.')
   }
   if (a.action === 'finish') {
     ensure(
       a.result !== 'pass' ||
         !['confirm_removal', 'scope_exception', 'inspect_recovery'].includes(job.requirement),
       'INVALID_INPUT',
-      '专项复核不能用普通测试替代'
+      'Ordinary tests cannot replace a specialized review.'
     )
     const attempt = job.attempts.at(-1)
     ensure(
@@ -923,9 +923,9 @@ export function verificationJob(s, t, a, g, env) {
         attempt.actor === env.actor &&
         attempt.impact_seq === s.impact_seq,
       'STALE_JOB',
-      '验证开始后依据、执行者或任务已变化，请在新版本上重新发起'
+      'The basis, actor or task changed after verification started. Restart against the current revision.'
     )
-    ensure(['pass', 'fail'].includes(a.result), 'INVALID_INPUT', '请注明此轮结果')
+    ensure(['pass', 'fail'].includes(a.result), 'INVALID_INPUT', 'Specify the result of this check.')
     if (a.result === 'pass') {
       for (const p of job.paths) {
         const pending = Object.values(s.obligations).some(

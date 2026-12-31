@@ -18,23 +18,23 @@ function covers(prefix, p) {
 export function boundaries(settings, policy, root, state) {
   if (policy.boundaries === undefined) return []
   const parsed = z.array(rule).max(64).safeParse(policy.boundaries)
-  ensure(parsed.success, 'BAD_POLICY', '独立范围策略格式错误')
+  ensure(parsed.success, 'BAD_POLICY', 'Invalid boundary policy.')
   const list = parsed.data
   if (!list.length) return list
   const trusted = canonicalPath(settings.contracts)
   ensure(
     settings.access && !inside(root, trusted) && !inside(state, trusted),
     'BAD_POLICY',
-    '独立范围须由使用身份凭据的工程外规则明确指定'
+    'Independent scope requires an external policy and individual credentials.'
   )
-  ensure(distinct(list.map((r) => r.id)).length === list.length, 'BAD_POLICY', '独立范围编号重复')
+  ensure(distinct(list.map((r) => r.id)).length === list.length, 'BAD_POLICY', 'Duplicate boundary ID.')
   for (const r of list) {
     r.scope = r.scope.map(projectPath)
     r.unrelated = r.unrelated.map(projectPath)
     ensure(
       !r.scope.some((p) => r.unrelated.some((q) => covers(p, q) || covers(q, p))),
       'BAD_POLICY',
-      '责任范围与独立范围相交'
+      'The task and independent areas overlap.'
     )
   }
   return list
@@ -79,19 +79,19 @@ export function boundaryReview(s, t, a, g, env, basis) {
   ensure(
     env.authenticated && t && t.task_id === a.task_id && !env.strict,
     'ACCESS_DENIED',
-    '必须由独立的项目审核人处理本地范围'
+    'An independent project reviewer must verify this scope.'
   )
   ensure(
     a.basis === basis && s.current === g.snapshot_id && a.task_rev === t.rev && a.lease_epoch === t.epoch,
     'STALE_REVISION',
-    '任务与当前版本必须完全一致'
+    'The task must match the current revision.'
   )
   if (a.verdict === 'revoke') {
     const record = s.waivers?.find((w) => w.id === a.review_id && w.task === t.task_id)
     ensure(
       record?.actor === env.actor && record.person === env.person && !record.revoked,
       'ACCESS_DENIED',
-      '仅当前有效审核人可撤回本人结论'
+      'Only the original authorized reviewer may withdraw this decision.'
     )
     record.revoked = true
     record.revoked_by = env.actor
@@ -100,29 +100,29 @@ export function boundaryReview(s, t, a, g, env, basis) {
     s.review_seq = s.seq
     return { review_id: record.id, status: 'revoked' }
   }
-  ensure(!a.verdict || a.verdict === 'approve', 'INVALID_INPUT', '仅支持明确签认或撤回')
+  ensure(!a.verdict || a.verdict === 'approve', 'INVALID_INPUT', 'Approve or revoke the exception explicitly.')
   const policy = env.boundaries.find((r) => r.id === a.rule_id)
-  ensure(policy, 'ACCESS_DENIED', '缺少预先批准的独立范围规则')
+  ensure(policy, 'ACCESS_DENIED', 'Missing preapproved boundary rule.')
   ensure(
     ![t.owner, ...t.contributors].some((x) => x === env.actor || person(env, x) === env.person) &&
       !t.authorPeople?.includes(env.person),
     'SELF_REVIEW',
-    '实现主体不能审核自己的范围'
+    'Implementers cannot review their own scope.'
   )
   ensure(
     a.owner === env.actor &&
       (!t.team_id || s.teams[t.team_id].members.includes(env.actor)) &&
       (!t.reviewers.length || t.reviewers.includes(env.actor)),
     'ACCESS_DENIED',
-    '请由有资格的实际责任人签认'
+    'An eligible owner must sign off.'
   )
   const until = Date.parse(a.expires)
-  ensure(Number.isFinite(until) && until > Date.now(), 'INVALID_INPUT', '需要明确将来的到期时间')
+  ensure(Number.isFinite(until) && until > Date.now(), 'INVALID_INPUT', 'Provide a future expiration time.')
   const within = (p) => policy.scope.some((base) => covers(base, p))
   ensure(
     t.scope.length && [...t.scope, ...t.watch].every(within),
     'CONNECTED_SCOPE',
-    '实际任务范围不能超出原先指定的边界'
+    'The actual task exceeds the original boundary.'
   )
   const tasks = Object.values(s.obligations).filter(
     (x) => x.task === t.task_id && x.hard && x.object !== '@task'
@@ -130,11 +130,11 @@ export function boundaryReview(s, t, a, g, env, basis) {
   ensure(
     tasks.every((x) => within(x.object)),
     'CONNECTED_SCOPE',
-    '已发现的必要检查跨越当前边界'
+    'Required checks cross this boundary.'
   )
   const current = new Map(gapList(g).map((x) => [x.gap_id, x]))
   const ids = distinct(a.gap_ids || [])
-  ensure(ids.length, 'PROTECTED_GAP', '请选择明确需要定界的缺口')
+  ensure(ids.length, 'PROTECTED_GAP', 'Select the gaps to review.')
   const linked = connected(g, Object.keys(g.nodes).filter(within))
   for (const k of ids) {
     const gap = current.get(k)
@@ -144,9 +144,9 @@ export function boundaryReview(s, t, a, g, env, basis) {
         policy.unrelated.some((p) => covers(p, gap.path)) &&
         g.nodes[gap.path]?.scope === 'text',
       'PROTECTED_GAP',
-      '仅允许核查明确列出的独立动态或未支持语言区域'
+      'Only explicitly independent dynamic or unsupported-language areas qualify.'
     )
-    ensure(!linked.has(gap.path), 'CONNECTED_SCOPE', '目标与任务具有可追溯的联系')
+    ensure(!linked.has(gap.path), 'CONNECTED_SCOPE', 'A known path connects this target to the task.')
   }
   ensure(
     a.evidence_ids?.length &&
@@ -161,7 +161,7 @@ export function boundaryReview(s, t, a, g, env, basis) {
         )
       }),
     'MISSING_EVIDENCE',
-    '请附加同一任务当前版本的有效证据'
+    'Attach valid evidence for this task and revision.'
   )
   s.waivers ??= []
   const approval = {

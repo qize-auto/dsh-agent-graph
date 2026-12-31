@@ -275,6 +275,6 @@ export function traceImpact(index, roots, target, a) {
     return { root: cursor, target: end, hard: hardOnly, ...page(chain.reverse(), a.offset, a.limit || 100) }
   }
   const trace = find(true) || find(false)
-  ensure(trace, 'NO_PATH', '本次图中尚未找到从所选起点到目标的路径')
+  ensure(trace, 'NO_PATH', 'No path connects the selected start and target in this graph.')
   return trace
 }

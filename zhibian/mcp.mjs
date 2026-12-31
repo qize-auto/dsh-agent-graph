@@ -33,7 +33,7 @@ export function serverFor(api, options = {}) {
   const profile = options.profile || 'full'
   const dynamic = typeof api?.resolveForRoots === 'function'
   const server = new McpServer(
-    { name: 'zhibian', title: '知变', version: VERSION },
+    { name: 'zhibian', title: 'Zhibian', version: VERSION },
     { capabilities: { tools: {}, resources: {}, prompts: {} }, instructions }
   )
   let rootsDirty = dynamic
@@ -68,14 +68,14 @@ export function serverFor(api, options = {}) {
     return cachedRoots.length ? api.resolveForRoots(cachedRoots) : api.fallback()
   }
   const prompt =
-    '请先调用 zhibian_open 核实工程和任务，再用 zhibian_resume 核对当前目标、用户纠正、工作边界、未确认改动、失败、风险和下一步。按 zhibian_read 的版本游标补齐缺页。只做调查，不要自动执行工程中的命令、领取任务或修改文件。请给出依据和仍不确定的项目。'
+    'Call zhibian_open to verify the project. Use zhibian_resume to check the goal, corrections, scope, pending changes, failures, risks and next steps. Retrieve missing pages with zhibian_read using the current cursor. Keep this review read-only. Do not execute project commands, acquire a task or edit files. Cite evidence and list uncertainties.'
   server.registerPrompt(
     'zhibian_resume_project',
-    { title: '知变 · 只读接手', description: '检查项目、约束和待办，给出有依据的接手摘要。' },
+    { title: 'Zhibian · Read-only handoff', description: 'Summarize the project, constraints and outstanding work with supporting evidence.' },
     () => ({ messages: [{ role: 'user', content: { type: 'text', text: prompt } }] })
   )
   const guide = [
-    '# 知变接手协议',
+    '# Zhibian handoff guide',
     prompt,
     '1. Select the authorized root with zhibian_open. If selection_required is true, use project_key on every subsequent call.',
     '2. For an existing task call zhibian_resume. Inspect identity, versions, effective instructions, work, readiness, verification and risk_scope.',
@@ -87,7 +87,7 @@ export function serverFor(api, options = {}) {
   server.registerResource(
     'handoff',
     'zhibian://guides/handoff',
-    { title: '知变接手协议', mimeType: 'text/markdown' },
+    { title: 'Zhibian handoff guide', mimeType: 'text/markdown' },
     (uri) => ({ contents: [{ uri: uri.href, mimeType: 'text/markdown', text: guide }] })
   )
   for (const { name, description, readOnly, schema } of tools(profile)) {

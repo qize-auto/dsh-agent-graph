@@ -28,7 +28,7 @@ function awsReader(file, config) {
   ensure(
     file && path.isAbsolute(file) && fs.statSync(file).isFile() && /^aws(?:\.exe)?$/i.test(path.basename(file)),
     'BAD_POLICY',
-    '请由存储管理员明确指定受信的 AWS CLI 可执行文件'
+    'Ask the storage administrator to specify the trusted AWS CLI executable.'
   )
   const env = {
     ...process.env,
@@ -40,7 +40,7 @@ function awsReader(file, config) {
     ensure(
       ['head-object', 'get-object-retention', 'get-object'].includes(method),
       'BAD_POLICY',
-      '不支持该存储操作'
+      'Unsupported storage operation.'
     )
     const args = [
       's3api',
@@ -73,23 +73,23 @@ function read(reader, ...args) {
   try {
     return reader(...args)
   } catch {
-    ensure(false, 'RETENTION_UNAVAILABLE', '独立读取失败，无法确认当前版本的保留状态')
+    ensure(false, 'RETENTION_UNAVAILABLE', 'Independent readback failed. Retention for the current version is unconfirmed.')
   }
 }
 export function verifyStorage(settings, testReader) {
   const file = required(settings.storage, '--storage')
   const raw = fs.readFileSync(file, 'utf8')
   const parsed = inventory.safeParse(JSON.parse(raw.replace(/^\uFEFF/, '')))
-  ensure(parsed.success, 'BAD_POLICY', '存储核对清单格式无效')
+  ensure(parsed.success, 'BAD_POLICY', 'Invalid storage verification manifest.')
   const config = parsed.data
   ensure(
     new Set(config.objects.map((x) => x.name)).size === 2 &&
       config.objects.every((x) => x.version_id !== 'null'),
     'BAD_POLICY',
-    '清单必须给出两个不同对象的明确版本'
+    'Specify exact versions of two distinct objects.'
   )
   const floor = Date.parse(config.require_until)
-  ensure(floor > Date.now(), 'BAD_POLICY', '最低保留截止时间必须在将来')
+  ensure(floor > Date.now(), 'BAD_POLICY', 'The minimum retention deadline must be in the future.')
   required(settings.manifest, '--manifest')
   const local = useBackup('verify', settings)
   const reader = testReader || awsReader(settings.aws, config)
@@ -106,7 +106,7 @@ export function verifyStorage(settings, testReader) {
       ensure(
         meta?.VersionId === item.version_id && meta.ContentLength === fs.statSync(src).size,
         'RETENTION_VERSION',
-        '对象版本或长度与清单不一致'
+        'The object version or length differs from the manifest.'
       )
       ensure(
         lock?.Mode === 'COMPLIANCE' &&
@@ -114,7 +114,7 @@ export function verifyStorage(settings, testReader) {
           until >= floor &&
           Date.parse(meta.ObjectLockRetainUntilDate) === until,
         'RETENTION_UNPROVEN',
-        '保留模式、期限或回执不满足条件'
+        'The retention mode, duration or receipt failed validation.'
       )
       const exact = read(reader, 'get-object', item, target)
       ensure(
@@ -125,11 +125,11 @@ export function verifyStorage(settings, testReader) {
           fs.existsSync(target) &&
           fileDigest(target) === want,
         'INTEGRITY',
-        '锁定版本回读结果与已核对的本地原件不符'
+        'The locked version differs from the verified local original.'
       )
       checked.push({ name: item.name, sha256: want, version: item.version_id, until: lock.RetainUntilDate })
     }
-    ensure(useBackup('verify', settings).manifest === local.manifest, 'INTEGRITY', '回读期间本机归档发生变化')
+    ensure(useBackup('verify', settings).manifest === local.manifest, 'INTEGRITY', 'The local archive changed during readback.')
     return {
       provider: config.provider,
       inventory: digest(raw),

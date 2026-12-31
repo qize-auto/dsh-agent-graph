@@ -5,13 +5,13 @@ import { canonicalPath, inside, ensure, required, digest } from './common.mjs'
 
 export function writeReport(api, settings) {
   const out = canonicalPath(required(settings.out, '--out'))
-  ensure(path.extname(out).toLowerCase() === '.html', 'INVALID_INPUT', '请选择新的 HTML 文件')
+  ensure(path.extname(out).toLowerCase() === '.html', 'INVALID_INPUT', 'Choose a new HTML file.')
   for (const dir of [api.env.root, api.env.state, api.env.sandbox, api.env.legacy, api.env.restore].filter(
     Boolean
   )) {
-    ensure(!inside(dir, out), 'OUT_OF_SCOPE', '请保存到工程和状态库之外')
+    ensure(!inside(dir, out), 'OUT_OF_SCOPE', 'Save the report outside the project and state directory.')
   }
-  ensure(!fs.existsSync(out), 'EXISTS', '报告已存在')
+  ensure(!fs.existsSync(out), 'EXISTS', 'The report already exists.')
   const data = api.report(settings.task)
   const text = JSON.stringify(data)
     .replaceAll('<', '\\u003c')

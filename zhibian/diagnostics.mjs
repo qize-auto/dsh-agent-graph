@@ -85,13 +85,13 @@ export async function demo() {
     fs.writeFileSync(path.join(root, 'untouched.ts'), 'export const n=0')
     const a = connect('first-agent')
     const { project_id, checkpoint_id } = await a.call('open', { mode: 'enroll', op_id: id('enroll') })
-    const criterion = '六层消费者均能追到输入，独立对照保持隔离'
+    const criterion = 'Trace all six consumer levels while keeping the independent control isolated'
     const { task_id } = await a.call('task', {
       action: 'create',
       project_id,
       op_id: id('task'),
       paths: [input],
-      goal: '调整输入版本',
+      goal: 'Update the input version',
       criteria: [criterion],
     })
     const use = async (api, tool, input) => {
@@ -106,11 +106,11 @@ export async function demo() {
         ...input,
       })
     }
-    const plan = await use(a, 'plan', { action: 'save', paths: [input], reason: '核对消费关系' })
+    const plan = await use(a, 'plan', { action: 'save', paths: [input], reason: 'Verify downstream consumers' })
     fs.writeFileSync(path.join(root, input), 'export const v0=2')
-    await use(a, 'changes', { action: 'record', feature_id: 'demo.input', reason: '输入值从 1 调整为 2' })
+    await use(a, 'changes', { action: 'record', feature_id: 'demo.input', reason: 'Change the input from 1 to 2' })
     const first = await a.call('gate', { task_id })
-    const offer = await use(a, 'handoff', { action: 'offer', to: 'second-agent', next: '复核六层消费者' })
+    const offer = await use(a, 'handoff', { action: 'offer', to: 'second-agent', next: 'Review six levels of consumers' })
     a.close()
     const b = connect('second-agent')
     const pkt = await b.call('resume', { task_id })
@@ -127,26 +127,26 @@ export async function demo() {
         actual.downstream.length === 6 &&
         actual.downstream.every((x, i) => x.path === 'unit' + (i + 1) + '.ts' && x.hard),
       'DEMO_FAILED',
-      '影响范围异常'
+      'Unexpected impact scope'
     )
     const checks = [input, ...plan.predictions]
-    const details = Object.fromEntries(checks.map((p, i) => [p, '核对输入或依赖，层级 ' + i]))
+    const details = Object.fromEntries(checks.map((p, i) => [p, 'Verified the input or dependency at depth ' + i]))
     await use(b, 'evidence', {
       action: 'pass',
       paths: checks,
       details,
       method: 'fixture_assertion',
-      detail: '比对独立预期列表',
+      detail: 'Compared against an independent list',
     })
     await use(b, 'evidence', {
       action: 'pass',
       paths: ['@task'],
       requirement: criterion,
       method: 'fixture_assertion',
-      detail: '实得六层，未触及独立对象',
+      detail: 'Found all six levels and excluded the unrelated control',
     })
     const final = await b.call('gate', { task_id })
-    ensure(final.status === 'pass', 'DEMO_FAILED', '仍有待办')
+    ensure(final.status === 'pass', 'DEMO_FAILED', 'Checks remain open')
     await use(b, 'task', { action: 'complete' })
     const preview = await b.call('recover', { action: 'preview', checkpoint_id })
     await b.call('recover', {
@@ -158,9 +158,9 @@ export async function demo() {
     })
     const audit = await b.call('audit', { action: 'verify' })
     const restored = fs.readFileSync(path.join(restore, input), 'utf8') === code
-    ensure(restored && audit.valid, 'DEMO_FAILED', '演练恢复或核对失败')
+    ensure(restored && audit.valid, 'DEMO_FAILED', 'Recovery or audit failed')
     return {
-      sample: '双客户端六层变更与隔离恢复',
+      sample: 'Two clients, six dependency levels and an isolated restore',
       hops: actual.trace.total,
       first_gate: first.status,
       initial_required: first.counts.required,
@@ -175,7 +175,7 @@ export async function demo() {
     ensure(
       path.dirname(dir) === path.resolve(os.tmpdir()) && path.basename(dir).startsWith('zhibian-demo-'),
       'OUT_OF_SCOPE',
-      '临时目录校验失败'
+      'Temporary directory validation failed'
     )
     fs.rmSync(dir, { force: true, recursive: true, maxRetries: 3 })
   }

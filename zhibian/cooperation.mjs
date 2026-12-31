@@ -9,7 +9,7 @@ export function teamChange(s, a, env, g) {
     ensure(
       members.every((m) => person(env, m)),
       'ACCESS_DENIED',
-      '存在未登记的成员'
+      'Unregistered team member.'
     )
     team = {
       team_id: id('team'),
@@ -23,18 +23,18 @@ export function teamChange(s, a, env, g) {
     s.teams[team.team_id] = team
   } else {
     team = s.teams[a.team_id]
-    ensure(team && team.coordinator === env.actor, 'ACCESS_DENIED', '仅协调者可更改成员')
-    ensure(team.team_rev === a.team_rev, 'STALE_REVISION', '团队版本已变化')
+    ensure(team && team.coordinator === env.actor, 'ACCESS_DENIED', 'Only coordinators can change membership.')
+    ensure(team.team_rev === a.team_rev, 'STALE_REVISION', 'Team revision changed.')
     const who = required(a.member, 'member')
     required(a.reason, 'reason')
     if (a.action === 'add') {
-      ensure(person(env, who), 'ACCESS_DENIED', '主体无效')
+      ensure(person(env, who), 'ACCESS_DENIED', 'Invalid principal.')
       team.members = distinct([...team.members, who])
     } else {
       ensure(
         a.action === 'revoke' && team.members.includes(who) && who !== team.coordinator,
         'INVALID_INPUT',
-        '成员或操作无效'
+        'Invalid member or action.'
       )
       team.members = team.members.filter((x) => x !== who)
       for (const t of Object.values(s.tasks)) {
@@ -73,7 +73,7 @@ function waitCycle(s, t) {
       .filter((child) => child.parent === node.task_id)
       .map((child) => child.task_id)
     for (const key of [...node.blockedBy, ...children]) {
-      ensure(Object.hasOwn(s.tasks, key), 'UNKNOWN_TASK', '依赖的任务不存在')
+      ensure(Object.hasOwn(s.tasks, key), 'UNKNOWN_TASK', 'Prerequisite task not found.')
       if (key === t.task_id) return [...route, key]
       if (!visited.has(key)) q.push([...route, key])
     }
@@ -93,40 +93,40 @@ function releaseForAssignment(s, t, assignee) {
 }
 export function assign(s, t, a, env, g) {
   const team = s.teams[a.team_id]
-  ensure(team && team.coordinator === env.actor, 'ACCESS_DENIED', '需要本团队协调者')
+  ensure(team && team.coordinator === env.actor, 'ACCESS_DENIED', 'A coordinator for this team is required.')
   const assignee = a.assignee || t?.assigned || t?.owner
   ensure(
     team.members.includes(assignee) && hasRole(env, assignee, 'worker'),
     'ACCESS_DENIED',
-    '领取人须有团队写入角色'
+    'The assignee must have a team write role.'
   )
   const reason = required(a.reason, 'reason')
   if (a.action === 'create') {
-    ensure(!t, 'INVALID_INPUT', '创建分工时请勿复用已有任务号')
+    ensure(!t, 'INVALID_INPUT', 'Use a new task ID when creating an assignment.')
     const result = createTask(s, a, env, g)
     t = s.tasks[result.task_id]
     releaseForAssignment(s, t, assignee)
   } else {
-    ensure(a.action === 'update' && t && t.team_id === team.team_id, 'INVALID_INPUT', '找不到待调整的工作单')
-    ensure(t.rev === a.task_rev && t.epoch === a.lease_epoch, 'STALE_REVISION', '请先读取最新工作单')
-    ensure(!['done', 'cancelled'].includes(t.status), 'NOT_READY', '请为结束的任务创建新工作单')
+    ensure(a.action === 'update' && t && t.team_id === team.team_id, 'INVALID_INPUT', 'Assignment not found.')
+    ensure(t.rev === a.task_rev && t.epoch === a.lease_epoch, 'STALE_REVISION', 'Read the latest task revision first.')
+    ensure(!['done', 'cancelled'].includes(t.status), 'NOT_READY', 'Create a new assignment for completed work.')
     if (a.paths) t.scope = normalScopes(a.paths)
     if (a.protected) t.protected = normalScopes(a.protected)
     if (a.resources) t.resources = normalScopes(a.resources)
     if (a.assignee || a.paths || a.protected || a.resources) releaseForAssignment(s, t, assignee)
     t.rev++
   }
-  ensure(t.scope.length || t.resources.length, 'INVALID_INPUT', '请划分写入范围或共享资源')
+  ensure(t.scope.length || t.resources.length, 'INVALID_INPUT', 'Specify write paths or shared resources.')
   t.reviewers = distinct(a.reviewers || t.reviewers)
   t.domains = distinct(a.domains || t.domains || (t.reviewers.length ? ['engineering'] : []))
   ensure(
     t.reviewers.every((r) => team.members.includes(r) && hasRole(env, r, 'reviewer')),
     'ACCESS_DENIED',
-    '指定的审核者缺少角色'
+    'The selected reviewer lacks the required role.'
   )
   t.blockedBy = distinct(a.blocked_by || t.blockedBy)
   const cycle = waitCycle(s, t)
-  ensure(!cycle, 'WAIT_CYCLE', '存在循环等待，请先调整依赖或提取共同任务', { cycle })
+  ensure(!cycle, 'WAIT_CYCLE', 'Circular dependency detected. Adjust prerequisites or extract a shared task.', { cycle })
   checkScope(s, t, t.scope)
   const assignment = {
     ...version(t),
@@ -174,14 +174,14 @@ function checkReviewer(s, t, env, reviewer) {
   ensure(
     whom && !authors.some((a) => a === reviewer || whom === person(env, a) || t.authorPeople?.includes(whom)),
     'SELF_REVIEW',
-    '作者与同一主体的其他账号不得自审'
+    'Authors cannot approve their work through another account.'
   )
   ensure(
     hasRole(env, reviewer, 'reviewer') &&
       (!t.team_id || s.teams[t.team_id].members.includes(reviewer)) &&
       (!t.reviewers.length || t.reviewers.includes(reviewer)),
     'ACCESS_DENIED',
-    '未授予该审核范围'
+    'Review scope not granted.'
   )
   return authors
 }
@@ -196,8 +196,8 @@ export function expireReviews(s, g, env) {
 }
 
 export function review(s, t, a, env, g) {
-  ensure(t, 'UNKNOWN_TASK', '请选择需要审核的工作单')
-  ensure(s.current === g.snapshot_id, 'STALE_REVISION', '先登记现场差异')
+  ensure(t, 'UNKNOWN_TASK', 'Select a task for review.')
+  ensure(s.current === g.snapshot_id, 'STALE_REVISION', 'Record workspace changes first.')
   const basis = reviewBasis(s, t, g, env)
   let r
   if (a.action === 'request') {
@@ -205,7 +205,7 @@ export function review(s, t, a, env, g) {
     const reviewer = required(a.reviewer, 'reviewer')
     const authors = checkReviewer(s, t, env, reviewer)
     const domain = a.domain || 'engineering'
-    ensure(!t.domains?.length || t.domains.includes(domain), 'INVALID_INPUT', '不属于约定审核领域')
+    ensure(!t.domains?.length || t.domains.includes(domain), 'INVALID_INPUT', 'The domain is outside the agreed review scope.')
     ensure(
       !Object.values(s.reviews).some(
         (x) =>
@@ -216,7 +216,7 @@ export function review(s, t, a, env, g) {
           x.basis === basis
       ),
       'DUPLICATE_REVIEW',
-      '该审核已发起'
+      'This review has already been requested.'
     )
     r = {
       id: id('review'),
@@ -237,7 +237,7 @@ export function review(s, t, a, env, g) {
     s.reviews[r.id] = r
   } else {
     r = s.reviews[a.review_id]
-    ensure(r && r.task === t.task_id && r.reviewer === env.actor, 'ACCESS_DENIED', '仅原指派的审核者可提交意见')
+    ensure(r && r.task === t.task_id && r.reviewer === env.actor, 'ACCESS_DENIED', 'Only the assigned reviewer may submit a decision.')
     checkReviewer(s, t, env, env.actor)
     const detail = required(a.detail, 'detail')
     const ids = distinct(a.evidence_ids || [])
@@ -246,19 +246,19 @@ export function review(s, t, a, env, g) {
       ensure(
         e && e.task === t.task_id && e.snapshot_id === g.snapshot_id && !e.invalidated && !e.revoked,
         'STALE_REVISION',
-        '意见关联的证据已失效'
+        'The evidence linked to this review is stale.'
       )
     }
     if (a.action === 'revoke') {
-      ensure(r.status === 'approved', 'NOT_READY', '只能撤销自己的批准')
+      ensure(r.status === 'approved', 'NOT_READY', 'You can revoke only your own approval.')
       r.status = 'expired'
     } else {
       ensure(
         a.review_basis === r.basis && r.basis === basis && r.status === 'pending',
         'STALE_REVISION',
-        '受审版本已变化或此单已有结论'
+        'The revision changed or the review already has a verdict.'
       )
-      ensure(['approve', 'reject', 'changes_requested'].includes(a.action), 'INVALID_INPUT', '无效的评审动作')
+      ensure(['approve', 'reject', 'changes_requested'].includes(a.action), 'INVALID_INPUT', 'Invalid review action.')
       r.status = a.action === 'approve' ? 'approved' : 'changes_requested'
       if (r.status === 'approved') {
         for (const prev of Object.values(s.reviews)) {
@@ -268,7 +268,7 @@ export function review(s, t, a, env, g) {
             prev.domain === r.domain &&
             prev.status === 'changes_requested'
           ) {
-            ensure(a.resolves?.includes(prev.id), 'UNRESOLVED_DISPUTE', '请逐项指明已处理的原修改意见')
+            ensure(a.resolves?.includes(prev.id), 'UNRESOLVED_DISPUTE', 'Identify each original request for changes that was resolved.')
             prev.resolved_by = r.id
             prev.status = 'expired'
           }

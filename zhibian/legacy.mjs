@@ -5,10 +5,10 @@ import { digest, ensure, canonicalPath, fileAt, inside, required, sensitiveText,
 
 const allowed = ['project.json', 'graph.json', 'events.jsonl', 'evidence.jsonl', 'version-lock.json']
 function collect(env) {
-  ensure(env.legacy, 'NOT_CONFIGURED', '请在启动时指定旧版项目档案目录 --legacy')
+  ensure(env.legacy, 'NOT_CONFIGURED', 'Specify the legacy project archive with --legacy at startup.')
   const base = canonicalPath(env.legacy)
   for (const dir of [env.state, env.root, env.restore, env.sandbox].filter(Boolean)) {
-    ensure(!inside(base, dir) && !inside(dir, base), 'OUT_OF_SCOPE', '旧档案需与现场和新库分离')
+    ensure(!inside(base, dir) && !inside(dir, base), 'OUT_OF_SCOPE', 'Keep legacy archives separate from the workspace and new state.')
   }
   const blobs = new Map()
   for (const key of allowed) {
@@ -18,13 +18,13 @@ function collect(env) {
     ensure(
       st.isFile() && st.nlink === 1 && st.size <= 64 * 1024 * 1024,
       'OUT_OF_SCOPE',
-      '仅接受限额内的普通旧档文件'
+      'Only regular legacy files within size limits are accepted.'
     )
     const bytes = fs.readFileSync(where)
     ensure(
       !sensitiveText(bytes.toString('utf8')),
       'SENSITIVE_DATA',
-      '旧资料可能含敏感内容，请提供已获准的脱敏档案'
+      'The archive may contain sensitive data. Supply an authorized redacted copy.'
     )
     blobs.set(key, bytes)
   }
@@ -34,7 +34,7 @@ function collect(env) {
 function readOld(env, snap) {
   const { blobs, manifest } = collect(env)
   function read(k) {
-    ensure(blobs.has(k), 'INCOMPLETE_LEGACY', '缺少旧版 ' + k)
+    ensure(blobs.has(k), 'INCOMPLETE_LEGACY', 'Missing legacy file ' + k)
     try {
       return JSON.parse(
         blobs
@@ -43,7 +43,7 @@ function readOld(env, snap) {
           .replace(/^\uFEFF/, '')
       )
     } catch {
-      ensure(false, 'INCOMPLETE_LEGACY', '旧档格式不完整 ' + k)
+      ensure(false, 'INCOMPLETE_LEGACY', 'Incomplete legacy data in ' + k)
     }
   }
   const project = read('project.json')
@@ -52,13 +52,13 @@ function readOld(env, snap) {
       path.isAbsolute(project.root) &&
       canonicalPath(project.root) === env.root,
     'WRONG_PROJECT',
-    '旧档项目与当前授权根不一致'
+    'The archived project differs from the authorized root.'
   )
   const graph = read('graph.json')
   ensure(
     graph.nodes && typeof graph.nodes === 'object' && !Array.isArray(graph.nodes),
     'INCOMPLETE_LEGACY',
-    '旧节点目录无效'
+    'Invalid legacy node directory.'
   )
   const errors = []
   function lines(k) {
@@ -154,7 +154,7 @@ export function importLegacy(s, a, env, snap, l) {
   required(a.reason, 'reason')
   const { blobs, summary, projection } = readOld(env, snap)
   const key = summary.manifest
-  ensure(key === a.manifest && collect(env).manifest === key, 'STALE_REVISION', '旧档案已变化，请重新预检')
+  ensure(key === a.manifest && collect(env).manifest === key, 'STALE_REVISION', 'The archive changed. Preview it again.')
   if (s.legacy?.[key]) return { ...s.legacy[key], already_imported: true }
   const sources = Object.fromEntries([...blobs].map(([name, data]) => [name, l.put(data)]))
   const parts = Object.fromEntries(Object.entries(projection).map(([k, v]) => [k, l.save(v)]))
@@ -185,9 +185,9 @@ export function importLegacy(s, a, env, snap, l) {
 export function queryLegacy(l, s, a) {
   const key = a.import_id || s.latest_legacy
   const record = s.legacy?.[key]
-  ensure(record, 'NO_IMPORT', '尚未导入旧档案')
+  ensure(record, 'NO_IMPORT', 'No legacy archive has been imported.')
   const kind = a.section || 'nodes'
-  ensure(Object.hasOwn(record.parts, kind), 'INVALID_INPUT', '旧档案查询章节无效')
+  ensure(Object.hasOwn(record.parts, kind), 'INVALID_INPUT', 'Unknown legacy section.')
   const rows = l.json(record.parts[kind])
   return {
     import_id: key,

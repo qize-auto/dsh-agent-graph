@@ -12,19 +12,19 @@ export function configureWitness(settings, folders) {
   ensure(
     key.asymmetricKeyType === 'ed25519' && raw.version === 1 && fs.statSync(directory).isDirectory(),
     'BAD_POLICY',
-    '见证服务配置无效'
+    'Invalid witness configuration.'
   )
   for (const p of folders.filter(Boolean))
     ensure(
       !inside(p, file) && !inside(p, directory) && !inside(directory, p),
       'OUT_OF_SCOPE',
-      '见证材料需使用独立目录'
+      'Keep witness material in a separate directory.'
     )
   const maxPending = raw.max_pending ?? null
   ensure(
     maxPending === null || (Number.isSafeInteger(maxPending) && maxPending > 0),
     'BAD_POLICY',
-    '待见证上限必须为正整数'
+    'The pending limit must be a positive integer.'
   )
   return { issuer: required(raw.issuer, 'issuer'), key, directory, maxPending, hash: digest([raw, directory]) }
 }
@@ -32,11 +32,11 @@ function head(l, seq) {
   return l.db.prepare('SELECT hash FROM events WHERE seq=?').get(seq)?.hash
 }
 export function requestWitness(s, a, env, l) {
-  ensure(env.verifier, 'RETENTION_NOT_CONFIGURED', '请先配置外部见证公钥和回执目录')
+  ensure(env.verifier, 'RETENTION_NOT_CONFIGURED', 'Configure the external witness public key and receipt directory first.')
   const cp = s.checkpoints[a.checkpoint_id || s.current_checkpoint]
-  ensure(cp, 'UNKNOWN_CHECKPOINT', '缺少核对点')
+  ensure(cp, 'UNKNOWN_CHECKPOINT', 'Missing checkpoint.')
   const integrity = l.audit()
-  ensure(integrity.valid, 'INTEGRITY', '原件不完整')
+  ensure(integrity.valid, 'INTEGRITY', 'Original material incomplete.')
   const envelope = {
     version: 1,
     seal_id: id('seal'),
@@ -59,27 +59,27 @@ export function requestWitness(s, a, env, l) {
 function receipt(file, env, s, l) {
   const verifier = env.verifier
   const stat = fs.lstatSync(file)
-  ensure(stat.isFile() && stat.nlink === 1 && stat.size <= 16384, 'BAD_RECEIPT', '见证回执应为普通小文件')
+  ensure(stat.isFile() && stat.nlink === 1 && stat.size <= 16384, 'BAD_RECEIPT', 'Expected a small regular file for the witness receipt.')
   const { payload, signature } = JSON.parse(fs.readFileSync(file, 'utf8'))
   const ok = verify(null, Buffer.from(canonical(payload)), verifier.key, Buffer.from(signature, 'base64'))
   ensure(
     ok && payload.issuer === verifier.issuer && path.basename(file) === payload.seal_id + '.json',
     'BAD_RECEIPT',
-    '签名、编号或签发者不匹配'
+    'Signature, ID or issuer mismatch.'
   )
   if (payload.project_id !== s.project_id || payload.workspace_id !== s.workspace_id) return null
   const entry = s.witnesses?.[payload.seal_id]
   ensure(
     entry && Object.keys(entry).every((k) => payload[k] === entry[k]) && head(l, payload.seq) === payload.head,
     'WITNESS_MISMATCH',
-    '本地账本与外部见证不一致'
+    'The local ledger differs from the external witness.'
   )
   ensure(
     Date.parse(payload.checked_at) >= Date.parse(entry.issued_at) &&
       Date.parse(payload.checked_at) <= Date.now() &&
       Number.isFinite(Date.parse(payload.expires)),
     'BAD_RECEIPT',
-    '见证时间无效'
+    'Invalid witness timestamp.'
   )
   return {
     status: Date.parse(payload.expires) > Date.now() ? 'witnessed' : 'expired',
@@ -89,17 +89,17 @@ function receipt(file, env, s, l) {
 }
 export function inspectWitness(l, s, env, seal_id) {
   const common = { locked: false, production_permitted: false, through: 0, available: !!env.verifier }
-  if (!env.verifier) return { ...common, status: 'unconfigured', reason: '未配置独立见证' }
+  if (!env.verifier) return { ...common, status: 'unconfigured', reason: 'No independent witness configured.' }
   const entries = new Map(),
     errors = []
   try {
     const dir = env.verifier.directory
-    ensure(canonicalPath(dir) === dir, 'OUT_OF_SCOPE', '见证目录绑定变化')
+    ensure(canonicalPath(dir) === dir, 'OUT_OF_SCOPE', 'The witness directory binding changed.')
     const files = fs
       .readdirSync(dir)
       .filter((x) => /^seal-[a-f0-9-]+\.json$/.test(x))
       .sort()
-    ensure(files.length <= 4096, 'BAD_RECEIPT', '见证回执超量，请核对保留策略')
+    ensure(files.length <= 4096, 'BAD_RECEIPT', 'Too many witness receipts. Check the retention policy.')
     for (const f of files) {
       try {
         const row = receipt(path.join(dir, f), env, s, l)
@@ -174,7 +174,7 @@ export function inspectWitness(l, s, env, seal_id) {
       locked_seq: 0,
       lock_state: 'unverified',
       drill_state: 'unverified',
-      recovery_scope: '仅比对事件序列和本地清单',
+      recovery_scope: 'Only the event sequence and local manifest were compared.',
       drill_ref: null,
       policy_ref: s.policy,
     },

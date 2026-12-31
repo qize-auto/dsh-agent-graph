@@ -40,7 +40,7 @@ export function appendRefusal(ledger, env, tool, input, code, validate) {
 }
 export function refusals(db, a) {
   const { after = 0, limit = 40 } = a
-  ensure(Number.isSafeInteger(limit) && limit > 0 && limit <= 500, 'INVALID_INPUT', '请指定分页大小')
+  ensure(Number.isSafeInteger(limit) && limit > 0 && limit <= 500, 'INVALID_INPUT', 'Specify the page size.')
   if (!present(db)) return { items: [], next: null, total: 0 }
   const params = [after]
   let clause = ' FROM rejections WHERE seq>?'

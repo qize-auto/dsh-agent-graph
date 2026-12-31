@@ -56,56 +56,56 @@ const options = Object.fromEntries(
 for (const k of ['help', 'version', 'stdin', 'strict', 'repair', 'register', 'include-edited', 'all-tests', 'git-root'])
   options[k] = { type: 'boolean' }
 const usage = [
-  '知变 ' + VERSION + ' · 本地项目分析、交接与恢复',
-  '  zhibian inspect <工程路径>',
-  '  zhibian config --root <目录> [--identity <主体>] [--state <外置目录>] [--profile lite|full]',
-  '  zhibian mcp --root <目录> [--mode inspect|local] [--contracts <规则文件>] [--profile lite|full]',
-  '  zhibian mcp-auto [--identity <主体>] [--mode inspect|local] [--profile lite|full] [--default-root <兜底目录>] [--projects <项目清单>]',
-  '  zhibian init [--root <目录>] [--identity <主体>] [--state <外置目录>] [--profile lite|full] [--register] [--key <项目键>] [--projects <项目清单>]',
-  '  zhibian projects [--projects <项目清单>] [--remove <项目键>]',
-  '  zhibian status [--root <目录>] [--state <外置目录>] [--contracts <规则文件>]',
-  '  zhibian diff-impact [--root <目录>] [--base <Git基准引用>] [--contracts <规则文件>]',
-  '  zhibian run-tests --cmd <测试命令> [--root <目录>] [--task <任务号>] [--identity <主体>] [--paths <通配符列表>] [--include-edited]',
-  '  zhibian call <工具名> --root <目录> [--json <对象> | --stdin]',
-  '  zhibian client-key --out <全新凭据.token>。使用 --run-key <凭据文件> 绑定持有客户端。',
-  '  独立 Git 工作树另需 --git-common <主仓库的 Git 公共目录>。',
-  '  --attestors <外部证明策略> 为使用个人凭据的工程配置只读签名回执。',
-  '  zhibian authority --out <全新目录> --stdin  从标准输入读主体与角色 JSON',
-  '  --access <授权文件> 与 --credential <个人凭据文件> 启用本机项目级权限。',
-  '  zhibian backup --state <库> --out <新备份目录>',
-  '  zhibian verify --archive <备份目录> [--manifest <外部摘要>]',
-  '  zhibian extract --archive <备份目录> --manifest <摘要> --restore <目录> [--checkpoint <编号>] [--layer working|head|index]',
-  '  zhibian fork --archive <备份目录> --manifest <摘要> --root <已恢复副本> --state <新库>',
-  '  zhibian report --root <工程> --out <新 HTML 文件> [--task <任务号>]',
-  '  zhibian watch --root <工程> --task <任务号> --identity <当前持有人> --reason <原因> [--interval <毫秒>] [--rounds <轮数>]',
-  '  zhibian http --root <工程> --access <授权文件> [--port 0]',
-  '  zhibian replica-key --out <新密钥.key>',
-  '  zhibian replicate --archive <备份目录> --manifest <外部摘要> --replica <副本库> --key <密钥> [--max-chunks 128] [--repair]',
-  '  zhibian replica-status --replica <副本库> --key <密钥>',
-  '  zhibian receive --replica <副本库> --key <密钥> --manifest <摘要> --out <新备份目录>',
-  '  zhibian verify-storage --archive <备份目录> --manifest <摘要> --storage <对象清单> --aws <受信 CLI 绝对路径>',
-  '  zhibian salvage --state <损坏的库> --out <全新备份目录>',
-  '  zhibian tools | doctor | demo | --version',
-  '  mcp、call 和 config 可用 --projects <项目清单> 选择多个工程。',
-  '  --sandbox 指定隔离试作父目录，--legacy 预检旧项目档，--witness 绑定外部见证。',
-  '  --restore 指向新的隔离目录。--ttl 为任务租期秒数。--strict 要求独立保留。',
-  '  inspect 只读。local 允许显式登记并写入外置状态库。',
+  'Zhibian ' + VERSION + ' · Local impact analysis, handoffs and recovery',
+  '  zhibian inspect <project-dir>',
+  '  zhibian config --root <directory> [--identity <identity>] [--state <state-dir>] [--profile lite|full]',
+  '  zhibian mcp --root <directory> [--mode inspect|local] [--contracts <policy>] [--profile lite|full]',
+  '  zhibian mcp-auto [--identity <identity>] [--mode inspect|local] [--profile lite|full] [--default-root <fallback-root>] [--projects <registry>]',
+  '  zhibian init [--root <directory>] [--identity <identity>] [--state <state-dir>] [--profile lite|full] [--register] [--key <project-key>] [--projects <registry>]',
+  '  zhibian projects [--projects <registry>] [--remove <project-key>]',
+  '  zhibian status [--root <directory>] [--state <state-dir>] [--contracts <policy>]',
+  '  zhibian diff-impact [--root <directory>] [--base <git-ref>] [--contracts <policy>]',
+  '  zhibian run-tests --cmd <command> [--root <directory>] [--task <task-id>] [--identity <identity>] [--paths <globs>] [--include-edited]',
+  '  zhibian call <tool> --root <directory> [--json <object> | --stdin]',
+  '  zhibian client-key --out <new.token>   Use --run-key <token-file> to bind the client.',
+  '  Linked worktrees require --git-common <common-git-dir>.',
+  '  --attestors <policy> enables signed receipts for individually authenticated projects.',
+  '  zhibian authority --out <new-dir> --stdin   Read principals and roles as JSON.',
+  '  Use --access <policy> and --credential <token-file> for project permissions.',
+  '  zhibian backup --state <state> --out <new-backup>',
+  '  zhibian verify --archive <archive> [--manifest <trusted-digest>]',
+  '  zhibian extract --archive <archive> --manifest <digest> --restore <directory> [--checkpoint <id>] [--layer working|head|index]',
+  '  zhibian fork --archive <archive> --manifest <digest> --root <restored-copy> --state <new-state>',
+  '  zhibian report --root <project> --out <new-report.html> [--task <task-id>]',
+  '  zhibian watch --root <project> --task <task-id> --identity <owner> --reason <reason> [--interval <ms>] [--rounds <count>]',
+  '  zhibian http --root <project> --access <policy> [--port 0]',
+  '  zhibian replica-key --out <new.key>',
+  '  zhibian replicate --archive <archive> --manifest <trusted-digest> --replica <replica> --key <key> [--max-chunks 128] [--repair]',
+  '  zhibian replica-status --replica <replica> --key <key>',
+  '  zhibian receive --replica <replica> --key <key> --manifest <digest> --out <new-backup>',
+  '  zhibian verify-storage --archive <archive> --manifest <digest> --storage <manifest> --aws <absolute-aws-path>',
+  '  zhibian salvage --state <damaged-state> --out <new-archive>',
+  '  zhibian tools [--profile lite|full] | doctor | demo | --version',
+  '  Use --projects <registry> with mcp, call or config to select multiple projects.',
+  '  Use --sandbox for isolated candidates, --legacy for older archives and --witness for external receipts.',
+  '  --restore selects a new directory. --ttl sets the lease in seconds. --strict requires independent retention.',
+  '  inspect is read-only. local allows explicit enrollment and writes to external state.',
 ].join('\n')
 const write = (data) => process.stdout.write(JSON.stringify(data, null, 2) + '\n')
 function parse() {
   try {
     return parseArgs({ options, allowPositionals: true })
   } catch {
-    throw new Problem('INVALID_INPUT', '参数错误，使用 --help 查看调用方式')
+    throw new Problem('INVALID_INPUT', 'Invalid arguments. Run --help for usage.')
   }
 }
 function jsonInput(values) {
-  ensure(!(values.json !== undefined && values.stdin), 'INVALID_INPUT', '请选择一个 JSON 输入来源')
+  ensure(!(values.json !== undefined && values.stdin), 'INVALID_INPUT', 'Choose one JSON input source.')
   try {
     const str = values.stdin ? fs.readFileSync(0, 'utf8') : (values.json ?? '{}')
     return JSON.parse(str.replace(/^\uFEFF/, ''))
   } catch {
-    throw new Problem('INVALID_INPUT', '参数必须是 UTF-8 JSON 对象')
+    throw new Problem('INVALID_INPUT', 'Supply a UTF-8 JSON object.')
   }
 }
 function config(env, values) {
@@ -266,7 +266,7 @@ function readProjectsRegistry(file) {
   ensure(
     parsed && parsed.version === 1 && parsed.projects && typeof parsed.projects === 'object',
     'BAD_POLICY',
-    '项目清单格式无效（需要 version=1 与 projects 对象）'
+    'Expected a version 1 registry with a projects object.'
   )
   return parsed
 }
@@ -279,7 +279,7 @@ function writeProjectsRegistry(file, data) {
       ensure(
         !inside(dir, file) && !dirs.some((other) => inside(other, dir) || inside(dir, other)),
         'OUT_OF_SCOPE',
-        '项目清单中存在重叠的工程或状态目录边界'
+        'Project or state directories overlap in the registry.'
       )
       dirs.push(dir)
     }
@@ -405,14 +405,14 @@ function collectGitChangedPaths(rootDir, baseRef = '') {
     spawnSync('git', args, { cwd: rootDir, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 })
   if (baseRef) {
     const diff = runGit(['diff', '--name-only', `${baseRef}...HEAD`])
-    ensure(diff.status === 0, 'INVALID_INPUT', '无法对比 Git 基准引用 ' + baseRef)
+    ensure(diff.status === 0, 'INVALID_INPUT', 'Unable to compare against Git reference ' + baseRef)
     return distinct((diff.stdout || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean))
   }
   const hasHead = runGit(['rev-parse', '--verify', 'HEAD']).status === 0
   const unstaged = runGit(['diff', '--name-only'])
   const staged = hasHead ? runGit(['diff', '--cached', '--name-only']) : runGit(['ls-files', '--cached'])
   const untracked = runGit(['ls-files', '--others', '--exclude-standard'])
-  ensure(unstaged.status === 0 && staged.status === 0, 'NO_PROJECT', '目标目录不是可用 Git 仓库')
+  ensure(unstaged.status === 0 && staged.status === 0, 'NO_PROJECT', 'The selected directory is not a working Git repository.')
   return distinct(
     [unstaged.stdout, staged.stdout, untracked.stdout]
       .join('\n')
@@ -537,12 +537,12 @@ function createAutoMcpProvider(values, mode, ttl) {
                 name: path.basename(api.env.root),
                 mode: api.env.mode,
               })),
-              next: '当前工作区包含多个项目，请在每次调用中明确传入 project_key',
+              next: 'Multiple projects found. Pass project_key on every request.',
             }
           }
-          ensure(project_key, 'SELECT_PROJECT', '未指定项目键，不会沿用其他调用的工程')
+          ensure(project_key, 'SELECT_PROJECT', 'Provide a project key. Project selection does not carry over.')
           const service = services.get(project_key)
-          ensure(service, 'UNKNOWN_PROJECT', '未获准的项目键')
+          ensure(service, 'UNKNOWN_PROJECT', 'Unauthorized project key.')
           return service.call(name, args)
         },
         close() {},
@@ -584,7 +584,7 @@ async function main() {
     return write(tools(profile).map(({ name, description }) => ({ name: 'zhibian_' + name, description })))
   }
   if (action === 'doctor' || action === 'demo') {
-    ensure(!arg && !Object.keys(values).length, 'INVALID_INPUT', '演练和诊断无需工程参数')
+    ensure(!arg && !Object.keys(values).length, 'INVALID_INPUT', 'The demo and diagnostics take no project arguments.')
     const { doctor, demo } = await import('./diagnostics.mjs')
     return write(await (action === 'doctor' ? doctor() : demo()))
   }
@@ -592,7 +592,7 @@ async function main() {
     const regFile = path.resolve(values.projects || process.env.ZHIBIAN_PROJECTS || defaultProjectsFile())
     const data = readProjectsRegistry(regFile)
     if (values.remove) {
-      ensure(Object.hasOwn(data.projects, values.remove), 'UNKNOWN_PROJECT', '项目清单中未找到键 ' + values.remove)
+      ensure(Object.hasOwn(data.projects, values.remove), 'UNKNOWN_PROJECT', 'No registry entry for ' + values.remove)
       delete data.projects[values.remove]
       writeProjectsRegistry(regFile, data)
       return write({
@@ -636,7 +636,7 @@ async function main() {
       'report',
     ].includes(action) && !rest.length,
     'INVALID_INPUT',
-    '使用 --help 查看命令'
+    'Run --help for available commands.'
   )
   const resolvedValues = ['mcp-auto', 'init', 'status', 'diff-impact', 'run-tests'].includes(action)
     ? autoResolveValues(
@@ -646,7 +646,7 @@ async function main() {
     : values
   if (action === 'inspect' && arg && !resolvedValues.root) resolvedValues.root = arg
   else if (!['mcp-auto', 'init', 'status', 'diff-impact', 'run-tests'].includes(action))
-    ensure(action === 'call' ? arg : !arg, 'INVALID_INPUT', '请输入正确的工具或目录')
+    ensure(action === 'call' ? arg : !arg, 'INVALID_INPUT', 'Specify a valid tool or directory.')
   const mode = ['inspect', 'report', 'status', 'diff-impact'].includes(action)
     ? 'inspect'
     : resolvedValues.mode || 'local'
@@ -654,7 +654,7 @@ async function main() {
   ensure(
     ['local', 'inspect'].includes(mode) && Number.isSafeInteger(ttl) && ttl >= 5 && ttl <= 86400,
     'INVALID_INPUT',
-    '模式无效或租期超出 5 到 86400 秒'
+    'Choose a valid mode and a lease of 5 to 86,400 seconds.'
   )
   if (action === 'http') {
     const { startHttp } = await import('./http.mjs')
@@ -666,13 +666,13 @@ async function main() {
   ensure(
     !resolvedValues.projects || ['mcp', 'mcp-auto', 'config', 'call'].includes(action),
     'INVALID_INPUT',
-    '项目清单支持 mcp、mcp-auto、config 和 call'
+    'The project registry supports mcp, mcp-auto, config and call.'
   )
   const profile =
     values.profile ||
     process.env.ZHIBIAN_PROFILE ||
     (['mcp-auto', 'init'].includes(action) ? 'lite' : 'full')
-  ensure(['lite', 'full'].includes(profile), 'INVALID_INPUT', 'profile 仅支持 lite 或 full')
+  ensure(['lite', 'full'].includes(profile), 'INVALID_INPUT', 'Choose lite or full for the tool profile.')
   if (
     action === 'mcp-auto' &&
     !values.root &&
@@ -706,7 +706,7 @@ async function main() {
       const regFile = path.resolve(values.projects || process.env.ZHIBIAN_PROJECTS || defaultProjectsFile())
       if (values.register) {
         const projectKey = values.key ? sanitizeProjectKey(values.key) : sanitizeProjectKey(path.basename(resolvedValues.root))
-        ensure(/^[\p{L}\p{N}._-]{1,80}$/u.test(projectKey), 'INVALID_INPUT', '无效的项目键')
+        ensure(/^[\p{L}\p{N}._-]{1,80}$/u.test(projectKey), 'INVALID_INPUT', 'Invalid project key.')
         const reg = readProjectsRegistry(regFile)
         reg.projects[projectKey] = {
           root: path.resolve(resolvedValues.root),
@@ -761,12 +761,12 @@ async function main() {
     }
     if (action === 'run-tests') {
       const cmd = required(values.cmd, '--cmd', 2000)
-      ensure(mode === 'local', 'ACCESS_DENIED', 'run-tests 需要 local 模式以登记实测证据')
+      ensure(mode === 'local', 'ACCESS_DENIED', 'run-tests requires local mode to record evidence.')
       const runCwd = values.cwd ? path.resolve(resolvedValues.root, values.cwd) : path.resolve(resolvedValues.root)
       ensure(
         runCwd === path.resolve(resolvedValues.root) || inside(resolvedValues.root, runCwd),
         'OUT_OF_SCOPE',
-        '--cwd 必须位于工程目录内'
+        '--cwd must be inside the project.'
       )
       const started = Date.now()
       const res = spawnSync(cmd, {
@@ -797,7 +797,7 @@ async function main() {
         })
       }
       const opened = await invoke(api, 'open', { mode: 'inspect' })
-      ensure(opened.registered, 'NOT_READY', '工程尚未在知变登记，请先执行 open(enroll)')
+      ensure(opened.registered, 'NOT_READY', 'Enroll the project with open before recording results.')
       const liveTasks = (opened.tasks || []).filter((t) => t.status === 'active' && !t.expired)
       const targetTask = values.task
         ? (opened.tasks || []).find((t) => t.task_id === values.task)
@@ -806,7 +806,7 @@ async function main() {
           : liveTasks.length === 1
             ? liveTasks[0]
             : null
-      ensure(targetTask, 'UNKNOWN_TASK', '请通过 --task 指定要登记证据的活跃任务')
+      ensure(targetTask, 'UNKNOWN_TASK', 'Use --task to select the active task for this evidence.')
       const gate = await invoke(api, 'gate', {
         project_id: opened.project_id,
         task_id: targetTask.task_id,
@@ -849,7 +849,7 @@ async function main() {
       let basis = gate.basis_id
       let rev = targetTask.task_rev
       const passedObjects = []
-      const summaryLine = `本地实测命令 "${cmd}" 退出码 0（耗时 ${duration_ms}ms，匹配模式 ${inferred.mode}，输出 sha256=${output_sha256.slice(0, 16)}）`
+      const summaryLine = `Local command "${cmd}" exited with code 0 (${duration_ms} ms, match mode ${inferred.mode}, output sha256=${output_sha256.slice(0, 16)})`
       for (let i = 0; i < candidates.length; i += 80) {
         const batch = candidates.slice(i, i + 80)
         const details =

@@ -6,7 +6,7 @@ import { canonicalPath, digest, ensure, id, inside, Problem, required } from './
 const roles = new Set(['coordinator', 'worker', 'reader', 'reviewer', 'archivist', 'risk_reader'])
 const label = /^[\p{L}\p{N}._@-]{1,128}$/u
 const safe = (name) => typeof name === 'string' && label.test(name) && !Object.hasOwn(Object.prototype, name)
-const denied = () => new Problem('ACCESS_DENIED', '请核实授权文件、主体、有效期和权限')
+const denied = () => new Problem('ACCESS_DENIED', 'Check the policy file, principal, expiration and permissions.')
 function material(file, env, limit) {
   const p = canonicalPath(file)
   const st = fs.lstatSync(file)
@@ -56,7 +56,7 @@ function readGrant(env) {
   }
 }
 export function generateRunKey(file) {
-  ensure(required(file, '--out').toLowerCase().endsWith('.token'), 'INVALID_INPUT', '请选择新的 .token 文件')
+  ensure(required(file, '--out').toLowerCase().endsWith('.token'), 'INVALID_INPUT', 'Select a new .token file.')
   fs.writeFileSync(file, randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600, flush: true })
   return { file: path.resolve(file), purpose: 'client_lease_binding' }
 }
@@ -65,7 +65,7 @@ function bindClient(env, grant = null) {
   const file = env.runKey || env['run-key']
   if (file) {
     token = material(file, env, 256)
-    ensure(/^[a-f0-9]{64}$/.test(token), 'ACCESS_DENIED', '客户端密钥无效')
+    ensure(/^[a-f0-9]{64}$/.test(token), 'ACCESS_DENIED', 'Invalid client key.')
   }
   const key =
     token || grant
@@ -74,14 +74,14 @@ function bindClient(env, grant = null) {
   ensure(
     env.writerBinding === undefined || env.writerBinding === key,
     'ACCESS_DENIED',
-    '客户端密钥或主体凭据已换发，请重新连接'
+    'The client key or credential changed. Reconnect.'
   )
   env.writerBinding = key
   env.boundClient = !!file
 }
 export function authenticate(env) {
   if (!env.access && !env.credential) {
-    ensure(safe(env.actor), 'INVALID_INPUT', '无效主体名')
+    ensure(safe(env.actor), 'INVALID_INPUT', 'Invalid principal name.')
     env.authenticated = false
     env.person = env.actor
     env.roles = ['local']
@@ -125,11 +125,11 @@ export function checkAuthority(s, env, write) {
     ensure(
       !s.grantRevision || revision > s.grantRevision || (revision === s.grantRevision && hash === s.grantHash),
       'POLICY_ROLLBACK',
-      '授权版本倒退或相同版本内容变化'
+      'The policy revision decreased or its contents changed without a new revision.'
     )
   }
   env.unsafeClock = Date.now() < (s.lastWriteMs || 0)
-  if (write) ensure(!env.unsafeClock, 'CLOCK_ROLLBACK', '系统时间早于最近一次写入，租约暂时冻结')
+  if (write) ensure(!env.unsafeClock, 'CLOCK_ROLLBACK', 'The system clock predates the most recent write. Leases are frozen.')
 }
 export function bindWrite(s, env, tool, a) {
   authorize(env, tool, a, true)
@@ -147,7 +147,7 @@ export function provision(destination, people) {
   ensure(
     people && typeof people === 'object' && !Array.isArray(people) && Object.keys(people).length,
     'INVALID_INPUT',
-    '请指定主体和角色'
+    'Specify principals and roles.'
   )
   const manifest = { version: 1, realm: id('realm'), revision: 1, principals: {} }
   const keys = []
@@ -157,7 +157,7 @@ export function provision(destination, people) {
     ensure(
       safe(name) && safe(owner) && rights?.length && Array.isArray(rights) && rights.every((x) => roles.has(x)),
       'INVALID_INPUT',
-      '无效主体或角色'
+      'Invalid principal or role.'
     )
     const secret = randomBytes(32).toString('hex')
     manifest.principals[name] = { person: owner, roles: rights, sha256: digest(secret) }
@@ -166,7 +166,7 @@ export function provision(destination, people) {
   ensure(
     Object.values(manifest.principals).some((x) => x.roles.includes('coordinator')),
     'INVALID_INPUT',
-    '至少指定一个协调者'
+    'Specify at least one coordinator.'
   )
   fs.mkdirSync(target, { mode: 0o700 })
   const credentials = []
@@ -177,5 +177,5 @@ export function provision(destination, people) {
   }
   const access = path.join(target, 'authority.json')
   fs.writeFileSync(access, JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
-  return { access, credentials, scope: '本机项目级角色。请由管理员隔离各主体的凭据、权限清单和状态库。' }
+  return { access, credentials, scope: 'These roles apply to a local project. Administrators must isolate credentials, access policies and state.' }
 }

@@ -7,7 +7,7 @@
     {
       "from": "client/versions.json",
       "to": "server/response.json",
-      "reason": "客户端必须理解服务端发出的协议版本",
+      "reason": "The client must support the protocol version sent by the server.",
       "fields": [
         "version"
       ]
@@ -15,7 +15,7 @@
   ],
   "assertions": [
     {
-      "name": "订单接口协议",
+      "name": "Order API version",
       "operator": "accepted",
       "producer": {
         "path": "server/response.json",
@@ -28,11 +28,11 @@
     }
   ],
   "terminology": {
-    "订单查询": [
+    "order lookup": [
       "fetchOrders",
       "OrderQuery"
     ],
-    "结算": [
+    "checkout": [
       "checkout",
       "settlement"
     ]

@@ -18,14 +18,14 @@ function read(target, files) {
   return obj
 }
 export function validateAssertions(entries) {
-  ensure(Array.isArray(entries) && entries.length <= 256, 'BAD_POLICY', '契约检查列表无效')
+  ensure(Array.isArray(entries) && entries.length <= 256, 'BAD_POLICY', 'Invalid contract check list.')
   const names = new Set()
   for (const x of entries) {
     required(x.name, 'name')
     ensure(
       !names.has(x.name) && ['accepted', 'equals', 'subset'].includes(x.operator),
       'BAD_POLICY',
-      '契约同名或比较方式无效'
+      'Duplicate contract name or invalid comparison operator.'
     )
     names.add(x.name)
     for (const target of [x.producer, x.consumer]) {
@@ -36,7 +36,7 @@ export function validateAssertions(entries) {
           (target.pointer === '' || target.pointer.startsWith('/')) &&
           !/~(?![01])/.test(target.pointer),
         'BAD_POLICY',
-        '请提供规范的工程路径和 JSON Pointer'
+        'Supply a normalized project path and a JSON Pointer.'
       )
     }
   }

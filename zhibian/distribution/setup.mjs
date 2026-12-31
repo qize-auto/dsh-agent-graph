@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { canonicalPath, ensure, inside, VERSION } from '../common.mjs'
 
 const cli = path.resolve(import.meta.dirname, '../cli.mjs')
-const terminalLabel = '知变 · 通用 MCP   ' + VERSION
+const terminalLabel = 'Zhibian MCP   ' + VERSION
 const clean = (p) => p.trim().replace(/^"(.*)"$/, '$1')
 function call(...args) {
   const answer = execFileSync(process.execPath, [cli, ...args], {
@@ -25,14 +25,14 @@ function configure(project, out, mode, identity) {
   ensure(
     !inside(root, file) && !inside(state, file) && path.extname(file).toLowerCase() === '.json',
     'OUT_OF_SCOPE',
-    '请将配置保存到工程和状态库以外的新 JSON 文件'
+    'Choose a new JSON file outside the project and state directory.'
   )
   fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
-  console.log('已生成 ' + file)
-  console.log('请将其中的 zhibian 项加入客户端的 MCP 服务器列表。移动程序或项目后需要重新生成。')
+  console.log('Created ' + file)
+  console.log('Add the zhibian entry to your MCP client. Regenerate it if the program or project moves.')
 }
 function explain(error) {
-  if (error.code === 'EEXIST') return '文件已经存在，请选一个新文件名。'
+  if (error.code === 'EEXIST') return 'That file already exists. Choose a new name.'
   try {
     return JSON.parse(error.stdout).error.message
   } catch {}
@@ -45,53 +45,53 @@ async function run() {
   try {
     while (true) {
       console.log('\n' + terminalLabel + '\n')
-      console.log('  1   检查运行环境')
-      console.log('  2   演示六层影响、任务交接和恢复')
-      console.log('  3   为本地项目生成 MCP 配置')
-      console.log('  4   导出本地工程交接报告')
-      console.log('  0   退出\n')
-      const choice = (await r.question('选择操作  ›  ')).trim()
+      console.log('  1   Check the environment')
+      console.log('  2   Try a six-level dependency review, handoff and restore')
+      console.log('  3   Configure an MCP client')
+      console.log('  4   Export an offline project report')
+      console.log('  0   Exit\n')
+      const choice = (await r.question('Choose an option  ›  ')).trim()
       try {
         if (choice === '0') break
         if (choice === '1') {
           const info = call('doctor')
           console.log(
-            '\n  Node ' + info.node + '    SQLite ' + info.sqlite + '    MCP 工具 ' + info.tools + ' 个'
+            '\n  Node ' + info.node + '    SQLite ' + info.sqlite + '    MCP tools ' + info.tools
           )
-          console.log('  外置记录 ' + (info.sqlite_write ? '可用' : '运行时不符合要求'))
+          console.log('  External state ' + (info.sqlite_write ? 'available' : 'unsupported runtime'))
           for (const key of ['javascript', 'python', 'git'])
-            console.log('  ' + key + '  ' + (info[key].available ? info[key].version || '可用' : '不可用'))
+            console.log('  ' + key + '  ' + (info[key].available ? info[key].version || 'available' : 'unavailable'))
         } else if (choice === '2') {
           const info = call('demo')
-          console.log('\n  影响层数 ' + info.hops + '，首次发现 ' + info.initial_required + ' 项必要检查')
+          console.log('\n  Dependency depth ' + info.hops + ', initially found ' + info.initial_required + ' required checks')
           console.log(
-            '  第二个客户端已接手，本地复核 ' +
+            '  Second client took over. Local review ' +
               info.final_gate +
-              '，恢复校验 ' +
-              (info.restored ? '通过' : '失败')
+              ', recovery ' +
+              (info.restored ? 'passed' : 'failed')
           )
-          console.log('  已核对 ' + info.verified_events + ' 条演练记录。演练使用临时示例工程。')
+          console.log('  Verified ' + info.verified_events + ' events in the temporary demo project.')
         } else if (choice === '3' || choice === '4') {
-          const root = clean(await r.question('工程目录  ›  '))
+          const root = clean(await r.question('Project directory  ›  '))
           if (!root) continue
           if (choice === '3') {
             const mode =
-              (await r.question('1 只读浏览   2 外置记录与协作    [1]  ›  ')).trim() === '2'
+              (await r.question('1 Read-only   2 Local records and collaboration    [1]  ›  ')).trim() === '2'
                 ? 'local'
                 : 'inspect'
-            const identity = clean(await r.question('客户端标识，如 agent-one    [local]  ›  ')) || 'local'
-            const out = clean(await r.question('新配置文件的完整路径，扩展名 .json  ›  '))
+            const identity = clean(await r.question('Client identity, e.g. agent-one    [local]  ›  ')) || 'local'
+            const out = clean(await r.question('Full path to a new .json configuration file  ›  '))
             configure(root, out, mode, identity)
             if (mode === 'local')
-              console.log('本机标识用于区分操作记录。需要人员权限时，请使用说明中的独立凭据模式。')
+              console.log('Client names identify local activity. Configure individual credentials for access control.')
           } else {
-            const out = clean(await r.question('新报告的完整路径，扩展名 .html  ›  '))
+            const out = clean(await r.question('Full path to a new .html report  ›  '))
             const info = call('report', '--root', root, '--out', out)
-            console.log('已生成 ' + info.report + '，必要检查 ' + info.pending + ' 项。')
+            console.log('Created ' + info.report + ', with ' + info.pending + ' required checks.')
           }
         }
       } catch (e) {
-        console.error('操作未完成　' + explain(e))
+        console.error('Operation failed. ' + explain(e))
       }
     }
   } finally {

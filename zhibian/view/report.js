@@ -1,97 +1,102 @@
 'use strict'
+
+// Localize the report chrome only. Paths and project content keep their original spelling.
+const chinese = /^zh(?:-|$)/i.test(navigator.language)
+const ui = (en, zh) => chinese ? zh : en
+document.documentElement.lang = ui('en', 'zh-CN')
 const data = JSON.parse(document.getElementById('data').textContent)
 const screen = document.getElementById('screen')
 const label = {
-  block: '有阻断项',
-  pass: '范围内通过',
-  warn: '有提醒',
-  unknown: '待核实',
-  confirmed: '已确认',
-  partial: '部分可核',
-  inferred: '推断',
-  open: '待检查',
-  reopened: '重新检查',
-  pending_review: '待复核',
-  blocked: '受阻',
-  active: '执行中',
-  done: '已结束',
-  paused: '已暂停',
-  assigned: '待领取',
-  cancelled: '已取消',
+  block: ui('Blocked', '有阻断项'),
+  pass: ui('Passed in scope', '范围内通过'),
+  warn: ui('Warnings', '有提醒'),
+  unknown: ui('Unverified', '待核实'),
+  confirmed: ui('Confirmed', '已确认'),
+  partial: ui('Partial', '部分可核'),
+  inferred: ui('Inferred', '推断'),
+  open: ui('Open', '待检查'),
+  reopened: ui('Reopened', '重新检查'),
+  pending_review: ui('In review', '待复核'),
+  blocked: ui('Blocked', '受阻'),
+  active: ui('Active', '执行中'),
+  done: ui('Complete', '已结束'),
+  paused: ui('Paused', '已暂停'),
+  assigned: ui('Unclaimed', '待领取'),
+  cancelled: ui('Cancelled', '已取消'),
 }
 const reason = {
-  FAILED_TEST_CASE: '仍有未通过的签名测试项',
-  APPROVED_BOUNDARY: '部分缺口已按独立范围签认，保留全局未知',
-  WORK_IN_FLIGHT: '有在途的验证作业',
-  OPEN_SUBTASK: '下级任务尚未完成',
-  BACKPRESSURE: '见证服务积压达到上限',
-  INTEGRITY: '历史记录核验异常',
-  UNRECORDED_CHANGE: '当前工程存在未登记的修改',
-  PENDING_IMPACT: '仍有必要影响未检查',
-  OPEN_RISK: '存在需要处理的问题',
-  EFFECT_UNKNOWN: '操作结果待核',
-  REVIEW_REQUIRED: '独立复核尚未完成',
-  SCOPE_INCOMPLETE: '部分依赖或文件未能核实',
-  NOT_ENROLLED: '仅在内存检查，项目尚未登记',
-  CONTRACT_MISMATCH: '接口不兼容',
-  CONTRACT_UNKNOWN: '缺少接口依据',
-  BROKEN_CONTRACT: '声明的契约或导出缺失',
-  INDEPENDENT_RETENTION_REQUIRED: '需要独立保留证明',
-  FAILED_CHECK: '存在未复测的失败',
-  PENDING_REPLAY: '影响传播尚未完成',
-  OSCILLATION: '检测到重复往返修改',
-  BLOCKED_BY_TASK: '前置任务未完成',
-  HISTORICAL_UNREVIEWED: '存在待核的历史项',
+  FAILED_TEST_CASE: ui('Some signed tests have not passed', '仍有未通过的签名测试项'),
+  APPROVED_BOUNDARY: ui('An independent reviewer approved a scoped exception. Global coverage is still incomplete.', '部分缺口已按独立范围签认，保留全局未知'),
+  WORK_IN_FLIGHT: ui('Verification in progress', '有在途的验证作业'),
+  OPEN_SUBTASK: ui('Open subtasks', '下级任务尚未完成'),
+  BACKPRESSURE: ui('Witness backlog at capacity', '见证服务积压达到上限'),
+  INTEGRITY: ui('History verification failed', '历史记录核验异常'),
+  UNRECORDED_CHANGE: ui('Unrecorded workspace changes', '当前工程存在未登记的修改'),
+  PENDING_IMPACT: ui('Required impact checks remain', '仍有必要影响未检查'),
+  OPEN_RISK: ui('Unresolved risks', '存在需要处理的问题'),
+  EFFECT_UNKNOWN: ui('Operation outcome unknown', '操作结果待核'),
+  REVIEW_REQUIRED: ui('Independent review pending', '独立复核尚未完成'),
+  SCOPE_INCOMPLETE: ui('Some files or dependencies could not be verified', '部分依赖或文件未能核实'),
+  NOT_ENROLLED: ui('In-memory inspection only. Project not enrolled.', '仅在内存检查，项目尚未登记'),
+  CONTRACT_MISMATCH: ui('Incompatible interface', '接口不兼容'),
+  CONTRACT_UNKNOWN: ui('Insufficient contract evidence', '缺少接口依据'),
+  BROKEN_CONTRACT: ui('Missing contract or export', '声明的契约或导出缺失'),
+  INDEPENDENT_RETENTION_REQUIRED: ui('Independent retention evidence required', '需要独立保留证明'),
+  FAILED_CHECK: ui('Failures need a retest', '存在未复测的失败'),
+  PENDING_REPLAY: ui('Impact analysis incomplete', '影响传播尚未完成'),
+  OSCILLATION: ui('Repeated changes detected', '检测到重复往返修改'),
+  BLOCKED_BY_TASK: ui('Prerequisite task incomplete', '前置任务未完成'),
+  HISTORICAL_UNREVIEWED: ui('Historical checks pending', '存在待核的历史项'),
 }
 const claims = {
-  inspect_recovery: '核对历史恢复时点差异',
-  inspect: '复核关联影响',
-  confirm_removal: '确认删除和数据去向',
-  inspect_index: '核对暂存内容',
-  inspect_head: '核对提交版本',
-  inspect_ref: '核对分支',
-  scope_exception: '核查越界归属',
+  inspect_recovery: ui('Check recovery differences', '核对历史恢复时点差异'),
+  inspect: ui('Review affected code', '复核关联影响'),
+  confirm_removal: ui('Confirm deletion and data handling', '确认删除和数据去向'),
+  inspect_index: ui('Check staged changes', '核对暂存内容'),
+  inspect_head: ui('Check the committed version', '核对提交版本'),
+  inspect_ref: ui('Check the branch', '核对分支'),
+  scope_exception: ui('Identify the source of an out-of-scope change', '核查越界归属'),
 }
 const relations = {
-  imports: '导入',
-  package_init: '包初始化',
-  fixture: '测试夹具',
-  test_reference: '测试引用',
-  mention: '文档引用',
-  contract: '契约',
-  resource: '资源',
-  resolution: '路径解析',
-  route: '路由',
-  include: '头文件',
-  relative: '相对引用',
-  namespace: '命名空间',
+  imports: ui('Import', '导入'),
+  package_init: ui('Package initialization', '包初始化'),
+  fixture: ui('Test fixture', '测试夹具'),
+  test_reference: ui('Test reference', '测试引用'),
+  mention: ui('Documentation', '文档引用'),
+  contract: ui('Contract', '契约'),
+  resource: ui('Resource', '资源'),
+  resolution: ui('Path resolution', '路径解析'),
+  route: ui('Route', '路由'),
+  include: ui('Header', '头文件'),
+  relative: ui('Relative reference', '相对引用'),
+  namespace: ui('Namespace', '命名空间'),
 }
 const names = {
-  open: '项目登记',
-  handoff: '任务交接',
-  task: '任务',
-  claim: '资源领取',
-  checkpoint: '检查点',
-  evidence: '验证依据',
-  review: '复核',
-  risk: '风险',
-  changes: '实际差异',
-  recover: '恢复',
-  audit: '核查',
-  plan: '计划',
-  seal: '见证',
-  change: '隔离候选',
-  team: '团队',
-  assign: '分工',
-  integrate: '组合预演',
+  open: ui('Enrollment', '项目登记'),
+  handoff: ui('Handoff', '任务交接'),
+  task: ui('Task', '任务'),
+  claim: ui('Lease', '资源领取'),
+  checkpoint: ui('Checkpoint', '检查点'),
+  evidence: ui('Evidence', '验证依据'),
+  review: ui('Review', '复核'),
+  risk: ui('Risk', '风险'),
+  changes: ui('Changes', '实际差异'),
+  recover: ui('Recovery', '恢复'),
+  audit: ui('Audit', '核查'),
+  plan: ui('Plan', '计划'),
+  seal: ui('Witness', '见证'),
+  change: ui('Isolated candidate', '隔离候选'),
+  team: ui('Team', '团队'),
+  assign: ui('Assignment', '分工'),
+  integrate: ui('Integration preview', '组合预演'),
 }
 const blindSpotLabel = {
-  dynamic_import: '动态导入',
-  runtime_reflection: '动态反射/执行',
-  async_messaging: '异步事件/广播',
-  sql_schema: 'SQL 表结构 DDL',
+  dynamic_import: ui('Dynamic import', '动态导入'),
+  runtime_reflection: ui('Reflection or execution', '动态反射/执行'),
+  async_messaging: ui('Async messages', '异步事件/广播'),
+  sql_schema: ui('SQL schema change', 'SQL 表结构 DDL'),
 }
-const tabs = ['接手概览', '影响路径', '核查队列', '工程全景', '历史记录']
+const tabs = [ui('Overview', '接手概览'), ui('Impact paths', '影响路径'), ui('Review queue', '核查队列'), ui('Project guide', '工程全景'), ui('History', '历史记录')]
 const nav = document.getElementById('nav')
 const available = new Set(data.paths)
 const hubSet = new Set(data.hubs || [])
@@ -120,10 +125,10 @@ function filterFocused(rootPath, rows) {
   const hitToken = (p) => tokens.some((tok) => p.toLowerCase().includes(tok))
   const out = []
   for (const x of rows) {
-    if (x.dist === 1) out.push({ ...x, tier: '直连' })
-    else if (x.kind === 'route' || x.kind === 'contract') out.push({ ...x, tier: '跨端/契约' })
-    else if (hitToken(x.name) && x.dist <= 3) out.push({ ...x, tier: '同域匹配' })
-    else if (x.dist === 2 && !hubSet.has(x.parent)) out.push({ ...x, tier: '2跳非Hub' })
+    if (x.dist === 1) out.push({ ...x, tier: ui('Direct', '直连') })
+    else if (x.kind === 'route' || x.kind === 'contract') out.push({ ...x, tier: ui('Route or contract', '跨端/契约') })
+    else if (hitToken(x.name) && x.dist <= 3) out.push({ ...x, tier: ui('Related name', '同域匹配') })
+    else if (x.dist === 2 && !hubSet.has(x.parent)) out.push({ ...x, tier: ui('Two hops, no hub', '2跳非Hub') })
   }
   return out
 }
@@ -132,7 +137,7 @@ function addNodeBadges(container, pathName) {
   const spots = blindByPath.get(pathName)
   if (spots?.length) {
     const tip = spots.map((s) => (blindSpotLabel[s.kind] || s.kind) + (s.line ? ':' + s.line : '')).join(' / ')
-    const el = text(container, 'span', '盲区 ' + spots.length, 'tag blind')
+    const el = text(container, 'span', ui('Blind spots · ', '盲区 ') + spots.length, 'tag blind')
     el.title = tip
   }
 }
@@ -161,10 +166,10 @@ for (const candidate of roots.slice(0, 8)) {
 const queueRank = (x) =>
   x.hard ? (x.object === '@task' ? 0 : x.object === start ? 1 : x.roots.includes(start) ? 2 : 3) : 4
 data.queue.sort(
-  (a, b) => queueRank(a) - queueRank(b) || a.object.localeCompare(b.object, 'zh-CN', { numeric: true })
+  (a, b) => queueRank(a) - queueRank(b) || a.object.localeCompare(b.object, document.documentElement.lang, { numeric: true })
 )
-const title = (p) => (p === '@task' ? '任务验收' : p === '@git' ? '版本指针' : p)
-const date = (raw) => new Date(raw).toLocaleString('zh-CN', { hour12: false })
+const title = (p) => (p === '@task' ? ui('Acceptance criteria', '任务验收') : p === '@git' ? ui('Git reference', '版本指针') : p)
+const date = (raw) => new Date(raw).toLocaleString(document.documentElement.lang, { hour12: false })
 const text = (parent, tag, content, cls) => {
   const element = document.createElement(tag)
   if (content !== undefined) element.textContent = content
@@ -206,7 +211,7 @@ function panel(el, title, tab) {
   const p = box(el, 'panel'),
     row = box(p, 'row')
   text(row, 'h2', title)
-  if (tab !== undefined) button(row, '查看全部 →', () => show(tab))
+  if (tab !== undefined) button(row, ui('View all →', '查看全部 →'), () => show(tab))
   return p
 }
 function list(el, heading, items) {
@@ -220,7 +225,7 @@ function pageList(el, items, render, size = 16, group = false) {
   const display = () => {
     el.replaceChildren()
     if (items.length === 0) {
-      text(el, 'p', '当前没有匹配项', 'empty')
+      text(el, 'p', ui('No matches', '当前没有匹配项'), 'empty')
       return
     }
     const chunk = items.slice(page * size, (page + 1) * size)
@@ -230,7 +235,7 @@ function pageList(el, items, render, size = 16, group = false) {
       const pager = box(el, 'pager')
       const prev = button(
         pager,
-        '上一页',
+        ui('Previous', '上一页'),
         () => {
           page--
           display()
@@ -238,10 +243,10 @@ function pageList(el, items, render, size = 16, group = false) {
         'page'
       )
       prev.disabled = page === 0
-      text(pager, 'span', page + 1 + ' / ' + Math.ceil(items.length / size) + ' 页，共 ' + items.length + ' 项')
+      text(pager, 'span', page + 1 + ' / ' + Math.ceil(items.length / size) + ui(' · ', ' 页，共 ') + items.length + ui(' items', ' 项'))
       const next = button(
         pager,
-        '下一页',
+        ui('Next', '下一页'),
         () => {
           page++
           display()
@@ -297,13 +302,13 @@ function draw(el, nodes) {
       part,
       'p',
       n.dist === 0
-        ? '起点'
-        : (n.strong ? '确定关系' : '候选关系') +
+        ? ui('Start', '起点')
+        : (n.strong ? ui('Confirmed link', '确定关系') : ui('Possible link', '候选关系')) +
             ' · ' +
             (relations[n.kind] || n.kind) +
-            ' · 第 ' +
+            ui(' · line ', ' · 第 ') +
             n.line +
-            ' 行',
+            ui('', ' 行'),
       'fine'
     )
   }
@@ -317,17 +322,17 @@ function rowTask(el, x) {
   const item = box(el, 'item'),
     row = box(item, 'row')
   pathButton(row, x.object)
-  text(row, 'span', x.hard ? label[x.state] || '待核查' : '提示', 'tag ' + (x.hard ? 'hard' : 'inferred'))
+  text(row, 'span', x.hard ? label[x.state] || ui('Pending', '待核查') : ui('Hint', '提示'), 'tag ' + (x.hard ? 'hard' : 'inferred'))
   text(item, 'p', claims[x.claim] || x.claim)
   text(
     item,
     'div',
-    '第 ' +
+    ui('Round ', '第 ') +
       x.generation +
-      ' 轮 · ' +
+      ui(' · ', ' 轮 · ') +
       x.remaining +
-      ' 个待核原因 · ' +
-      x.roots.slice(0, 3).map(title).join('、'),
+      ui(x.remaining === 1 ? ' pending cause · ' : ' pending causes · ', ' 个待核原因 · ') +
+      x.roots.slice(0, 3).map(title).join(ui(', ', '、')),
     'fine'
   )
 }
@@ -336,56 +341,56 @@ function overview() {
     g = data.gate
   heading(
     t?.goal || data.title,
-    (t ? '持有人 ' + (t.owner || '待领取') + '　·　' + (label[t.status] || t.status) : data.project.purpose) +
-      '　·　全局' +
+    (t ? ui('Owner · ', '持有人 ') + (t.owner || ui('Unclaimed', '待领取')) + ' · ' + (label[t.status] || t.status) : data.project.purpose) +
+      ui(' · Global status — ', '　·　全局') +
       label[g.global],
     true
   )
   const stats = box(screen, 'metrics')
   const metricItems = [
-    ['项目文件', data.inventory.total],
-    ['依赖关系', data.edges.length],
-    ['必要检查', g.counts.required],
-    ['覆盖缺口', data.gaps.length],
+    [ui('Project files', '项目文件'), data.inventory.total],
+    [ui('Dependencies', '依赖关系'), data.edges.length],
+    [ui('Required checks', '必要检查'), g.counts.required],
+    [ui('Coverage gaps', '覆盖缺口'), data.gaps.length],
   ]
   if (data.roi) {
     metricItems.push(
-      ['跨端路由/契约', data.roi.cross_lang_contracts],
-      ['硬拦截次数', data.roi.rejections_blocked],
-      ['已核实证据', data.roi.verified_evidence],
-      ['自动重开次数', data.roi.reopened_obligations],
-      ['运行时盲区文件', data.roi.runtime_blind_spot_files ?? 0]
+      [ui('Routes and contracts', '跨端路由/契约'), data.roi.cross_lang_contracts],
+      [ui('Blocked attempts', '硬拦截次数'), data.roi.rejections_blocked],
+      [ui('Verified evidence', '已核实证据'), data.roi.verified_evidence],
+      [ui('Reopened checks', '自动重开次数'), data.roi.reopened_obligations],
+      [ui('Files with blind spots', '运行时盲区文件'), data.roi.runtime_blind_spot_files ?? 0]
     )
   }
   for (const [key, num] of metricItems) {
     const c = box(stats, 'metric')
     text(c, 'span', key)
-    text(c, 'strong', num.toLocaleString(), num && key === '必要检查' ? 'pending' : '')
+    text(c, 'strong', num.toLocaleString(), num && key === ui('Required checks', '必要检查') ? 'pending' : '')
   }
   const grid = box(screen, 'grid'),
     left = box(grid),
     right = box(grid)
-  const p = panel(left, t ? '交接与下一步' : '项目概览', 3)
+  const p = panel(left, t ? ui('Handoff and next steps', '交接与下一步') : ui('Project overview', '项目概览'), 3)
   if (t) {
     text(p, 'p', data.project.purpose, 'subtitle')
     const next = box(p, 'next')
-    text(next, 'h3', '下一步')
+    text(next, 'h3', ui('Next step', '下一步'))
     text(next, 'p', t.next)
-    list(p, '验收条件', t.criteria)
-    list(p, '工作边界', t.constraints)
-    list(p, '已做决定', t.decisions)
-    list(p, '失败尝试', t.failures)
-    list(p, '进度记录', t.notes)
+    list(p, ui('Acceptance criteria', '验收条件'), t.criteria)
+    list(p, ui('Scope', '工作边界'), t.constraints)
+    list(p, ui('Decisions', '已做决定'), t.decisions)
+    list(p, ui('Failed attempts', '失败尝试'), t.failures)
+    list(p, ui('Progress', '进度记录'), t.notes)
   } else {
     text(p, 'p', data.project.architecture, 'subtitle')
     list(
       p,
-      '可见任务',
-      data.tasks.map((x) => x.goal + ' · ' + (x.owner || '待领取') + (x.expired ? '（租约已过期）' : ''))
+      ui('Visible tasks', '可见任务'),
+      data.tasks.map((x) => x.goal + ' · ' + (x.owner || ui('Unclaimed', '待领取')) + (x.expired ? ui(' (lease expired)', '（租约已过期）') : ''))
     )
-    list(p, '入口与依赖', data.project.chains)
+    list(p, ui('Entry points and dependencies', '入口与依赖'), data.project.chains)
   }
-  const impact = panel(left, '影响路径', 1)
+  const impact = panel(left, ui('Impact paths', '影响路径'), 1)
   if (start) {
     const rows = walk(start),
       tip = rows.filter((x) => x.strong).at(-1) || rows.at(-1)
@@ -393,30 +398,30 @@ function overview() {
     text(
       impact,
       'p',
-      '从 ' + start + ' 出发，关联 ' + rows.length + ' 个文件，示例路径 ' + (steps.length - 1) + ' 层。',
+      ui('From ', '从 ') + start + ui(', found ', ' 出发，关联 ') + rows.length + ui(' related files. Example path length · ', ' 个文件，示例路径 ') + (steps.length - 1) + ui(' hops.', ' 层。'),
       'subtitle'
     )
     draw(impact, steps.slice(0, 7))
-    if (steps.length > 7) button(impact, '继续查看剩余 ' + (steps.length - 7) + ' 层 →', () => show(1))
-  } else text(impact, 'p', '当前没有可见文件。', 'empty')
-  const q = panel(right, '核查队列', 2)
+    if (steps.length > 7) button(impact, ui('Show the remaining ', '继续查看剩余 ') + (steps.length - 7) + ui(' hops →', ' 层 →'), () => show(1))
+  } else text(impact, 'p', ui('No files are visible.', '当前没有可见文件。'), 'empty')
+  const q = panel(right, ui('Review queue', '核查队列'), 2)
   for (const why of g.reasons) text(q, 'p', reason[why] || why, 'statusline')
   for (const row of data.queue
     .slice()
     .sort((a, b) => Number(b.hard) - Number(a.hard))
     .slice(0, 5))
     rowTask(q, row)
-  if (!data.queue.length) text(q, 'p', '没有已登记的未结义务。', 'empty')
-  if (data.queue.length > 5) button(q, '另有 ' + (data.queue.length - 5) + ' 项 →', () => show(2))
-  const recent = panel(right, '最近记录', 4)
+  if (!data.queue.length) text(q, 'p', ui('No outstanding checks.', '没有已登记的未结义务。'), 'empty')
+  if (data.queue.length > 5) button(q, ui('View ', '另有 ') + (data.queue.length - 5) + ui(' more →', ' 项 →'), () => show(2))
+  const recent = panel(right, ui('Recent activity', '最近记录'), 4)
   for (const entry of data.history.slice(0, 3)) logRow(recent, entry, true)
-  if (!data.history.length) text(recent, 'p', '暂无已登记的事件。', 'empty')
+  if (!data.history.length) text(recent, 'p', ui('No events recorded.', '暂无已登记的事件。'), 'empty')
 }
 function explore() {
-  heading('影响路径', '输入工程内的文件路径，检查它的下游消费者或上游依赖。每次展开仍以导出时的快照为准。')
-  const controls = panel(screen, '选择起点')
+  heading(ui('Impact paths', '影响路径'), ui('Choose a file to trace consumers or dependencies in the exported snapshot.', '输入工程内的文件路径，检查它的下游消费者或上游依赖。每次展开仍以导出时的快照为准。'))
+  const controls = panel(screen, ui('Starting point', '选择起点'))
   const bar = box(controls, 'tools')
-  const query = filter(bar, '搜索文件路径')
+  const query = filter(bar, ui('Search file paths', '搜索文件路径'))
   query.value = start || ''
   const datalist = text(bar, 'datalist')
   datalist.id = 'paths'
@@ -431,9 +436,9 @@ function explore() {
       }
   }
   query.addEventListener('input', suggest)
-  const direction = select(bar, ['下游消费者', '上游依赖'], '方向')
-  const scope = select(bar, ['含候选关系', '仅确定关系', '高置信聚焦（Hub剪枝）'], '关系')
-  const submit = button(bar, '分析路径', () => update(), 'action')
+  const direction = select(bar, [ui('Downstream consumers', '下游消费者'), ui('Upstream dependencies', '上游依赖')], ui('Direction', '方向'))
+  const scope = select(bar, [ui('Include possible links', '含候选关系'), ui('Confirmed links only', '仅确定关系'), ui('Focused view (exclude hubs)', '高置信聚焦（Hub剪枝）')], ui('Relationship', '关系'))
+  const submit = button(bar, ui('Trace paths', '分析路径'), () => update(), 'action')
   const note = text(controls, 'p', '', 'subtitle')
   const blindNote = box(controls)
   const area = box(controls)
@@ -441,7 +446,7 @@ function explore() {
     area.replaceChildren()
     blindNote.replaceChildren()
     if (!available.has(query.value)) {
-      note.textContent = '请选择清单中存在的文件。'
+      note.textContent = ui('Choose a file from the inventory.', '请选择清单中存在的文件。')
       return
     }
     start = query.value
@@ -455,27 +460,27 @@ function explore() {
     const relatedBlind = [start, ...results.map((x) => x.name)].filter((p) => blindByPath.has(p))
     const cutPct =
       isFocus && rawResults.length
-        ? '（已剪枝 ' + (((rawResults.length - results.length) / rawResults.length) * 100).toFixed(1) + '%）'
+        ? ui(' (filtered ', '（已剪枝 ') + (((rawResults.length - results.length) / rawResults.length) * 100).toFixed(1) + ui('%)', '%）')
         : ''
     note.textContent =
-      (isFocus ? '聚焦 ' + results.length + ' / ' + rawResults.length + ' 个文件' + cutPct : results.length + ' 个关联文件') +
-      ' · 最远 ' +
+      (isFocus ? ui('Showing ', '聚焦 ') + results.length + ' / ' + rawResults.length + ui(' files', ' 个文件') + cutPct : results.length + ui(' related files', ' 个关联文件')) +
+      ui(' · up to ', ' · 最远 ') +
       deepest +
-      ' 层 · ' +
+      ui(' hops · ', ' 层 · ') +
       results.filter((x) => tests.has(x.name)).length +
-      ' 个测试候选 · ' +
+      ui(' test candidates · ', ' 个测试候选 · ') +
       relatedBlind.length +
-      ' 个含运行时盲区'
+      ui(' with blind spots', ' 个含运行时盲区')
     if (relatedBlind.length) {
       const strip = box(blindNote, 'blind-banner')
       text(
         strip,
         'span',
-        '当前影响链路包含 ' + relatedBlind.length + ' 个运行时盲区文件（动态导入/反射/异步消息/SQL DDL），静态图无法穷尽，请结合运行测试核验。'
+        ui('This path includes ', '当前影响链路包含 ') + relatedBlind.length + ui((relatedBlind.length === 1 ? ' file' : ' files') + ' with dynamic imports, reflection, messaging or SQL changes. Verify behavior at runtime.', ' 个运行时盲区文件（动态导入/反射/异步消息/SQL DDL），静态图无法穷尽，请结合运行测试核验。')
       )
       button(
         strip,
-        '查看盲区明细 →',
+        ui('Review blind spots →', '查看盲区明细 →'),
         () => {
           pendingQueueScope = '5'
           show(2)
@@ -484,7 +489,7 @@ function explore() {
       )
     }
     if (!results.length) {
-      text(area, 'p', '当前所选范围中没有已知关系。', 'empty')
+      text(area, 'p', ui('No known relationships in this scope.', '当前所选范围中没有已知关系。'), 'empty')
       return
     }
     const grid = box(area, 'grid'),
@@ -492,7 +497,7 @@ function explore() {
       right = box(grid)
     function route(x) {
       right.replaceChildren()
-      text(right, 'h3', '路径明细 · ' + x.dist + ' 层', 'subheading')
+      text(right, 'h3', ui('Path details · ', '路径明细 · ') + x.dist + ui(x.dist === 1 ? ' hop' : ' hops', ' 层'), 'subheading')
       const rows = chain(x)
       pageList(box(right), rows, draw, 12, true)
     }
@@ -506,18 +511,18 @@ function explore() {
         const badges = box(row, 'badges')
         if (x.tier) text(badges, 'span', x.tier, 'tag confirmed')
         addNodeBadges(badges, x.name)
-        text(badges, 'span', x.dist + ' 层', 'tag ' + (x.strong ? 'confirmed' : 'inferred'))
+        text(badges, 'span', x.dist + ui(x.dist === 1 ? ' hop' : ' hops', ' 层'), 'tag ' + (x.strong ? 'confirmed' : 'inferred'))
         text(
           item,
           'p',
-          (x.strong ? '确定' : '候选') +
+          (x.strong ? ui('Confirmed', '确定') : ui('Possible', '候选')) +
             ' · ' +
             (relations[x.kind] || x.kind) +
             ' · ' +
             (up ? x.parent : x.name) +
-            ' 第 ' +
+            ui(' line ', ' 第 ') +
             x.line +
-            ' 行',
+            ui('', ' 行'),
           'fine'
         )
       },
@@ -533,15 +538,15 @@ function explore() {
   update()
 }
 function queue() {
-  heading('核查队列', '必要检查、推断提示、覆盖缺口与运行时盲区分别列出。提示与盲区由人结合运行测试核验。', true)
-  const p = panel(screen, '当前待办')
+  heading(ui('Review queue', '核查队列'), ui('Review required checks, inferred links and coverage gaps separately. Test behavior that static analysis cannot confirm.', '必要检查、推断提示、覆盖缺口与运行时盲区分别列出。提示与盲区由人结合运行测试核验。'), true)
+  const p = panel(screen, ui('Open checks', '当前待办'))
   const bar = box(p, 'tools')
-  const scope = select(bar, ['全部待办', '必要检查', '推断提示', '覆盖缺口', '问题与风险', '运行时盲区'], '类别')
+  const scope = select(bar, [ui('All items', '全部待办'), ui('Required checks', '必要检查'), ui('Inferred links', '推断提示'), ui('Coverage gaps', '覆盖缺口'), ui('Issues and risks', '问题与风险'), ui('Runtime blind spots', '运行时盲区')], ui('Category', '类别'))
   if (pendingQueueScope) {
     scope.value = pendingQueueScope
     pendingQueueScope = null
   }
-  const q = filter(bar, '筛选文件、原因、风险或盲区')
+  const q = filter(bar, ui('Filter by path, reason, risk or blind spot', '筛选文件、原因、风险或盲区'))
   const summary = text(p, 'div', '', 'subtitle')
   const list = box(p)
   const render = () => {
@@ -554,7 +559,7 @@ function queue() {
       row = (el, x) => {
         const item = box(el, 'item')
         pathButton(item, x.path)
-        text(item, 'p', x.kind + (x.line ? ' · 第 ' + x.line + ' 行' : ''))
+        text(item, 'p', x.kind + (x.line ? ui(' · line ', ' · 第 ') + x.line + ui('', ' 行') : ''))
       }
     }
     if (scope.value === '4') {
@@ -576,7 +581,7 @@ function queue() {
         text(
           item,
           'div',
-          (x.match || x.kind) + (x.line ? ' · 第 ' + x.line + ' 行' : ''),
+          (x.match || x.kind) + (x.line ? ui(' · line ', ' · 第 ') + x.line + ui('', ' 行') : ''),
           'fine'
         )
       }
@@ -587,15 +592,15 @@ function queue() {
           .toLowerCase()
           .includes(q.value.toLowerCase())
       )
-    summary.textContent = '共 ' + rows.length + ' 项'
+    summary.textContent = ui('Total · ', '共 ') + rows.length + ui(' items', ' 项')
     pageList(list, rows, row)
   }
   scope.onchange = q.oninput = render
   render()
 }
 function chapters() {
-  heading('工程全景', '从用途、架构到运行边界，按来源核查 13 个主题。')
-  const p = panel(screen, '项目知识')
+  heading(ui('Project guide', '工程全景'), ui('Review 13 topics and their sources, from project goals to runtime constraints.', '从用途、架构到运行边界，按来源核查 13 个主题。'))
+  const p = panel(screen, ui('Project knowledge', '项目知识'))
   p.classList.add('chapters')
   const sources = new Map(data.sources.map((x) => [x.id, x]))
   for (const chapter of data.project.chapters) {
@@ -609,7 +614,7 @@ function chapters() {
       text(
         it,
         'div',
-        '依据　' + refs.map((x) => (x.startsWith('inventory:') ? '工程清单' : x)).join(' · '),
+        ui('Sources · ', '依据　') + refs.map((x) => (x.startsWith('inventory:') ? ui('Project inventory', '工程清单') : x)).join(' · '),
         'fine'
       )
   }
@@ -624,10 +629,10 @@ function logRow(el, x, compact = false) {
   if (!compact) text(body, 'div', x.op + ' · ' + x.hash.slice(0, 16), 'fine')
 }
 function history() {
-  heading('历史记录', '按事件编号倒序展示最近 200 条记录。完整原件和更正链可按操作号查询。')
+  heading(ui('History', '历史记录'), ui('The latest 200 events appear first. Look up an operation ID for the full record and corrections.', '按事件编号倒序展示最近 200 条记录。完整原件和更正链可按操作号查询。'))
   const grid = box(screen, 'grid'),
-    p = panel(grid, '项目事件')
-  const q = filter(box(p, 'tools'), '搜索执行者、原因或操作号'),
+    p = panel(grid, ui('Project events', '项目事件'))
+  const q = filter(box(p, 'tools'), ui('Search by actor, reason or operation ID', '搜索执行者、原因或操作号')),
     list = box(p)
   const render = () =>
     pageList(
@@ -639,15 +644,15 @@ function history() {
     )
   q.oninput = render
   render()
-  const cp = panel(box(grid), '恢复清单')
+  const cp = panel(box(grid), ui('Recovery checkpoints', '恢复清单'))
   pageList(
     box(cp),
     data.checkpoints.slice().reverse(),
     (el, x) => {
       const it = box(el, 'item')
       text(it, 'h3', x.reason)
-      text(it, 'p', date(x.at) + ' · ' + x.files + ' 个文件')
-      text(it, 'div', '排除 ' + x.excluded + ' 项，缺口 ' + x.gaps + ' 项', 'fine')
+      text(it, 'p', date(x.at) + ' · ' + x.files + ui(' files', ' 个文件'))
+      text(it, 'div', ui('Excluded · ', '排除 ') + x.excluded + ui(' · gaps · ', ' 项，缺口 ') + x.gaps + ui(' items', ' 项'), 'fine')
       text(it, 'div', x.id, 'fine')
     },
     10
@@ -663,9 +668,9 @@ function show(i) {
   window.scrollTo({ top: 0 })
 }
 document.getElementById('project').textContent = data.title
-document.getElementById('timestamp').textContent = '导出于 ' + date(data.exported_at)
+document.getElementById('timestamp').textContent = ui('Exported ', '导出于 ') + date(data.exported_at)
 document.getElementById('snapshot').textContent =
-  '快照 ' + data.snapshot_id.slice(0, 16) + '　·　事件 #' + data.seq
-document.title = data.title + ' · 知变'
+  ui('Snapshot ', '快照 ') + data.snapshot_id.slice(0, 16) + ui(' · Event #', '　·　事件 #') + data.seq
+document.title = data.title + ui(' · Zhibian', ' · 知变')
 tabs.forEach((name, i) => button(nav, name, () => show(i), 'tab'))
 show(0)

@@ -23,17 +23,17 @@ import { restoreCopy, checkOutput } from './archive.mjs'
 
 function keyOf(a) {
   const key = required(a.effect_key, 'effect_key', 160)
-  ensure(/^[\w.:-]+$/.test(key) && !Object.hasOwn(Object.prototype, key), 'INVALID_INPUT', '效果键格式无效')
+  ensure(/^[\w.:-]+$/.test(key) && !Object.hasOwn(Object.prototype, key), 'INVALID_INPUT', 'Invalid effect key.')
   return key
 }
 function scope(t, s, paths, g) {
-  ensure(paths.length && t.scope.length, 'OUT_OF_SCOPE', '隔离试作需要明确的任务写入范围')
+  ensure(paths.length && t.scope.length, 'OUT_OF_SCOPE', 'An isolated candidate requires explicit write scope.')
   checkScope(s, t, paths)
   for (const p of paths) {
     ensure(
       t.scope.some((k) => matches(k, p)),
       'OUT_OF_SCOPE',
-      '对象超出工作单范围'
+      'The object is outside the task scope.'
     )
     ensure(
       !excludedPath(p, s.excluded_paths) &&
@@ -50,13 +50,13 @@ function scope(t, s, paths, g) {
           )) &&
         (!Object.hasOwn(g.nodes, p) || g.nodes[p].scope === 'text'),
       'PROTECTED_WRITE',
-      '原有工作、受限内容或非文本目标受保护'
+      'Existing work, restricted content and non-text targets are protected.'
     )
   }
   ensure(
     !t.blockedBy.some((k) => s.tasks[k].status !== 'done') && t.status === 'active',
     'NOT_READY',
-    '任务尚未就绪'
+    'The task is not ready.'
   )
 }
 function intentFor(s, t, a, g) {
@@ -64,12 +64,12 @@ function intentFor(s, t, a, g) {
   ensure(
     item && item.task === t.task_id && item.effect_key === keyOf(a),
     'EFFECT_CONFLICT',
-    '变更号与效果键不对应'
+    'The change ID does not match the effect key.'
   )
   ensure(
     item.baseline === g.snapshot_id && item.epoch === t.epoch && item.revision === t.rev,
     'STALE_REVISION',
-    '基线、要求或持有权已变化'
+    'The baseline, requirements or ownership changed.'
   )
   scope(t, s, item.paths, g)
   return item
@@ -80,18 +80,18 @@ function makeOverlay(snap, g, edits, env) {
   for (const edit of edits) {
     const p = projectPath(edit.path)
     const key = process.platform === 'win32' ? p.normalize('NFC').toLowerCase() : p
-    ensure(!touched.has(key), 'WRITE_CONFLICT', '候选有重叠写入', { path: p })
+    ensure(!touched.has(key), 'WRITE_CONFLICT', 'Candidate writes overlap.', { path: p })
     touched.add(key)
     if (edit.content === null) {
-      ensure(files.delete(p), 'UNKNOWN_PATH', '不能删除不存在的对象')
+      ensure(files.delete(p), 'UNKNOWN_PATH', 'Cannot remove a missing object.')
     } else {
       ensure(
         typeof edit.content === 'string' && !edit.content.includes('\0') && !sensitiveText(edit.content),
         'SENSITIVE_DATA',
-        '候选只支持授权文本'
+        'Candidates accept only authorized text.'
       )
       const hash = digest(edit.content)
-      ensure(files.get(p)?.hash !== hash, 'NO_CHANGE', '候选内容与基线相同')
+      ensure(files.get(p)?.hash !== hash, 'NO_CHANGE', 'Candidate content matches the baseline.')
       files.set(p, {
         rel: p,
         hash,
@@ -106,7 +106,7 @@ function makeOverlay(snap, g, edits, env) {
     directories = new Set()
   for (const rel of files.keys()) {
     const value = process.platform === 'win32' ? rel.normalize('NFC').toLowerCase() : rel
-    ensure(!all.has(value), 'PATH_CONFLICT', '存在同名路径')
+    ensure(!all.has(value), 'PATH_CONFLICT', 'Duplicate path.')
     all.add(value)
     let p = path.posix.dirname(value)
     while (p !== '.' && p !== '/' && !directories.has(p)) {
@@ -114,7 +114,7 @@ function makeOverlay(snap, g, edits, env) {
       p = path.posix.dirname(p)
     }
   }
-  for (const p of directories) ensure(!all.has(p), 'PATH_CONFLICT', '候选目录与文件冲突')
+  for (const p of directories) ensure(!all.has(p), 'PATH_CONFLICT', 'A candidate path is both a directory and a file.')
   const flat = [...files.values()].sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0))
   const snapshot_id = digest([g.snapshot_id, flat.map((f) => [f.rel, f.hash, f.mode])])
   const combined = analyze({ ...snap, files: flat, snapshot_id }, { ...env, cache: new Map() })
@@ -142,11 +142,11 @@ function prepare(s, t, a, env, g, l) {
   ensure(
     !Object.values(s.intents).some((x) => x.effect_key === key) && !s.effects[key],
     'EFFECT_CONFLICT',
-    '效果键已保留，请先核对历史'
+    'This effect key is reserved. Check history first.'
   )
   const change_id = id('change')
   const origin = s.checkpoints[s.current_checkpoint]
-  ensure(origin && origin.snapshot_id === g.snapshot_id, 'NOT_READY', '基线缺少可用检查点')
+  ensure(origin && origin.snapshot_id === g.snapshot_id, 'NOT_READY', 'The baseline lacks a usable checkpoint.')
   const item = {
     change_id,
     task: t.task_id,
@@ -173,7 +173,7 @@ function prepare(s, t, a, env, g, l) {
       stage: 'prepared',
       outcome: 'pending',
       before: origin,
-      scope: '隔离候选意图',
+      scope: 'Isolated candidate intent',
     })
   )
   return {
@@ -193,28 +193,28 @@ export function prepareOrStage(s, t, a, env, snap, g, l, basis) {
     ensure(
       current.every((x) => t.ack.includes(x.id)),
       'CONTEXT_UNREAD',
-      '请在准备候选前核实当前约束'
+      'Review the current constraints before preparing a candidate.'
     )
   }
-  ensure(a.basis === basis && s.current === g.snapshot_id, 'STALE_REVISION', '请刷新实际变更和工作单依据')
+  ensure(a.basis === basis && s.current === g.snapshot_id, 'STALE_REVISION', 'Refresh the actual changes and task basis.')
   if (a.action === 'prepare') return prepare(s, t, a, env, g, l)
   const item = intentFor(s, t, a, g)
   if (a.action === 'cancel') {
-    ensure(!s.effects[item.effect_key], 'EFFECT_CONFLICT', '已签发效果，先进行对账')
+    ensure(!s.effects[item.effect_key], 'EFFECT_CONFLICT', 'An effect was already issued. Reconcile it first.')
     item.status = 'cancelled'
     return { change_id: item.change_id, status: item.status }
   }
-  ensure(a.action === 'stage' && item.status === 'prepared', 'NOT_READY', '需先保留一份新的变更意图')
+  ensure(a.action === 'stage' && item.status === 'prepared', 'NOT_READY', 'Record a new change intent first.')
   ensure(
     Array.isArray(a.files) && a.files.length === item.paths.length,
     'OUT_OF_SCOPE',
-    '请逐项提供意图内的完整文本或删除标记'
+    'Provide complete text or a deletion marker for every intended object.'
   )
   const edits = a.files.map((f) => ({ path: projectPath(f.path), content: f.content }))
   ensure(
     edits.every((x) => item.paths.includes(x.path)),
     'OUT_OF_SCOPE',
-    '与登记对象不一致'
+    'The object differs from the registered target.'
   )
   if (edits.some((x) => x.content === null)) {
     ensure(
@@ -223,7 +223,7 @@ export function prepareOrStage(s, t, a, env, snap, g, l, basis) {
         item.retirement?.last_good &&
         item.type === 'delete',
       'MISSING_RETIREMENT',
-      '请先登记退役理由、原版、消费者和数据处置'
+      'Record the reason, original version, consumers and data disposition before removal.'
     )
   }
   const result = makeOverlay(snap, g, edits, env)
@@ -248,7 +248,7 @@ export function prepareOrStage(s, t, a, env, snap, g, l, basis) {
       change_id: item.change_id,
       before: s.checkpoints[item.before],
       candidate: result.snapshot_id,
-      scope: '隔离候选预演',
+      scope: 'Isolated candidate preview',
     })
   )
   return response
@@ -256,11 +256,11 @@ export function prepareOrStage(s, t, a, env, snap, g, l, basis) {
 
 export function combination(s, a, snap, g, env, l) {
   const ids = distinct(a.candidate_ids || []).sort()
-  ensure(ids.length >= 2 && ids.length <= 32, 'INVALID_INPUT', '请指定 2 到 32 个候选')
+  ensure(ids.length >= 2 && ids.length <= 32, 'INVALID_INPUT', 'Specify 2 to 32 candidates.')
   const byId = new Map(Object.values(s.intents).map((c) => [c.candidate_id, c]))
   const selected = ids.map((k) => byId.get(k))
   for (const c of selected) {
-    ensure(c && ['staged', 'committed'].includes(c.status), 'NOT_READY', '候选无效或已撤回')
+    ensure(c && ['staged', 'committed'].includes(c.status), 'NOT_READY', 'Invalid or withdrawn candidate.')
     const t = s.tasks[c.task]
     ensure(
       c.baseline === g.snapshot_id &&
@@ -269,7 +269,7 @@ export function combination(s, a, snap, g, env, l) {
         t.rev === c.revision &&
         active(t),
       'STALE_REVISION',
-      '组合前主线或任务已改变'
+      'The base or task changed before integration.'
     )
     scope(t, s, c.paths, g)
   }
@@ -316,14 +316,14 @@ function combinedBasis(s, result, env) {
 }
 function checkedCombination(s, a, snap, g, env, l) {
   const row = s.integrations?.[a.combination_id]
-  ensure(row && row.review_basis === a.review_basis, 'STALE_REVISION', '请先核对组合的最新预演回执')
+  ensure(row && row.review_basis === a.review_basis, 'STALE_REVISION', 'Check the latest integration preview receipt.')
   const result = combination(s, { candidate_ids: row.candidates }, snap, g, env, l)
   ensure(
     result.status === 'pass' &&
       result.combination_id === row.id &&
       combinedBasis(s, result, env) === row.review_basis,
     'STALE_REVISION',
-    '组合依据、权限、工作单或契约已变化'
+    'The integration basis, permissions, task or contract changed.'
   )
   return row
 }
@@ -332,7 +332,7 @@ function eligible(s, row, env, who) {
   ensure(
     env.authenticated && identity && hasRole(env, who, 'reviewer'),
     'ACCESS_DENIED',
-    '组合复核需要独立凭据和复核角色'
+    'Integration review requires individual credentials and the reviewer role.'
   )
   for (const key of row.tasks) {
     const t = s.tasks[key]
@@ -340,13 +340,13 @@ function eligible(s, row, env, who) {
       (!t.team_id || s.teams[t.team_id].members.includes(who)) &&
         (!t.reviewers.length || t.reviewers.includes(who)),
       'ACCESS_DENIED',
-      '不在所有关联任务的复核范围内'
+      'Review access is missing for one or more tasks.'
     )
     ensure(
       !t.authorPeople?.includes(identity) &&
         ![t.owner, ...t.contributors].some((x) => x === who || person(env, x) === identity),
       'SELF_REVIEW',
-      '组合的实现者和共同作者需要回避'
+      'Implementers and coauthors cannot review this combination.'
     )
   }
   return identity
@@ -358,7 +358,7 @@ export function reviewCombined(s, a, snap, g, env, l) {
   ensure(
     row.domains.includes(domain) && ['approve', 'reject', 'revoke'].includes(verdict),
     'INVALID_INPUT',
-    '须指定审核领域和结论'
+    'Specify a review domain and verdict.'
   )
   const votes = row.votes.filter((x) => x.status !== 'superseded')
   const prior = votes.find((x) => x.domain === domain && x.person === identity)
@@ -366,16 +366,16 @@ export function reviewCombined(s, a, snap, g, env, l) {
     ensure(
       prior?.id === a.review_id && prior?.status === 'approve' && prior.actor === env.actor,
       'ACCESS_DENIED',
-      '只能撤销本人已确认的批准'
+      'You can revoke only your own confirmed approval.'
     )
   } else if (verdict === 'approve') {
     ensure(
       !votes.some((x) => x.person === identity && x.domain !== domain && x.status === 'approve'),
       'DISTINCT_REVIEWER',
-      '不同领域需要不同复核人'
+      'Each domain needs a different reviewer.'
     )
     if (prior?.status === 'reject')
-      ensure(a.resolves?.includes(prior.id), 'UNRESOLVED_DISPUTE', '请明确已解决的原拒绝项')
+      ensure(a.resolves?.includes(prior.id), 'UNRESOLVED_DISPUTE', 'Identify the original objections that were resolved.')
   }
   if (prior) prior.status = 'superseded'
   const vote = {
@@ -399,7 +399,7 @@ export function reviewCombined(s, a, snap, g, env, l) {
 
 export function queueCombination(s, a, snap, g, env, l) {
   const result = combination(s, a, snap, g, env, l)
-  ensure(a.combination_id === result.combination_id, 'STALE_REVISION', '请先核查同一组合的预演结果')
+  ensure(a.combination_id === result.combination_id, 'STALE_REVISION', 'Check the preview for this combination first.')
   s.integrations ??= {}
   const key = result.combination_id
   const basis = combinedBasis(s, result, env)
@@ -429,11 +429,11 @@ export function queueCombination(s, a, snap, g, env, l) {
     if (result.status !== 'pass')
       for (const task of result.tasks) {
         const notices = s.tasks[task].notices
-        if (!notices.some((n) => n.id === key)) notices.push({ id: key, path: '组合检查 ' + result.status })
+        if (!notices.some((n) => n.id === key)) notices.push({ id: key, path: 'Integration review ' + result.status })
       }
     return { ...result, review_basis: basis, domains: s.integrations[key].domains }
   }
-  ensure(a.action === 'assemble' && !env.strict, 'ACCESS_DENIED', '严格保留或正式合入权限未开放')
+  ensure(a.action === 'assemble' && !env.strict, 'ACCESS_DENIED', 'Strict retention or merge authorization is unavailable.')
   required(a.reason, 'reason')
   const row = checkedCombination(s, a, snap, g, env, l)
   const approved = row.votes.filter(
@@ -444,13 +444,13 @@ export function queueCombination(s, a, snap, g, env, l) {
       row.domains.every((d) => approved.some((v) => v.domain === d)) &&
       distinct(approved.map((v) => v.person)).length >= row.domains.length,
     'REVIEW_REQUIRED',
-    '需要独立的契约与恢复复核，且争议已解决'
+    'Obtain independent contract and recovery reviews and resolve disputes.'
   )
   const gate = evaluate(s, g, null, { integrity: l.audit().valid })
   ensure(
     gate.status === 'pass' || (gate.status === 'warn' && gate.open_risks.length === 0),
     'BLOCK',
-    '组合尚有未结复核',
+    'Some integration reviews are outstanding.',
     gate.reasons
   )
   if (!row.output) {
@@ -520,9 +520,9 @@ export function applyIsolated(l, env, req, snap, g, validate) {
     ensure(
       env.sandbox && !env.strict,
       'ACCESS_DENIED',
-      '请指定外置隔离试作目录。严格保留策略下不允许未封存试作'
+      'Set an external sandbox directory. Strict retention disallows unsealed candidates.'
     )
-    ensure(canonicalPath(env.sandbox) === env.sandbox, 'OUT_OF_SCOPE', '隔离目录发生变化')
+    ensure(canonicalPath(env.sandbox) === env.sandbox, 'OUT_OF_SCOPE', 'The sandbox directory changed.')
     return fileAt(env.sandbox, c.candidate_id)
   }
   if (a.action === 'apply') {
@@ -535,17 +535,17 @@ export function applyIsolated(l, env, req, snap, g, validate) {
         const t = validate(s)
         ensureWriter(t, a, env)
         const c = intentFor(s, t, a, g)
-        ensure(!s.effects[key], 'EFFECT_CONFLICT', '效果已启动，请先核对原操作号')
+        ensure(!s.effects[key], 'EFFECT_CONFLICT', 'The operation has started. Check the original operation ID.')
         ensure(
           c.candidate_id === a.candidate_id && c.status === 'staged' && g.snapshot_id === s.current,
           'STALE_REVISION',
-          '候选已失效'
+          'Candidate expired.'
         )
         const dest = destFor(c)
-        ensure(!fs.existsSync(dest), 'EXISTS', '隔离目标已存在')
+        ensure(!fs.existsSync(dest), 'EXISTS', 'The sandbox target already exists.')
         const edits = l.json(c.edits)
         const result = makeOverlay(snap, g, edits, env)
-        ensure(result.snapshot_id === c.subject && result.status === 'pass', 'BLOCK', '候选复算未通过')
+        ensure(result.snapshot_id === c.subject && result.status === 'pass', 'BLOCK', 'Candidate recalculation failed.')
         const cp = isolatedManifest(s, l, c, edits, g)
         const effect = {
           ...cp,
@@ -569,7 +569,7 @@ export function applyIsolated(l, env, req, snap, g, validate) {
     if (intent.replayed) {
       const saved = l.replay(op, a)
       if (saved) return saved
-      ensure(false, 'EFFECT_UNKNOWN', '效果已签发，请执行 reconcile，禁止盲目重做')
+      ensure(false, 'EFFECT_UNKNOWN', 'The effect was issued. Reconcile it before retrying.')
     }
     const s = l.read(() => l.data())
     const c = s.intents[a.change_id]
@@ -598,15 +598,15 @@ export function applyIsolated(l, env, req, snap, g, validate) {
           c.effect_key === key &&
           a.candidate_id === c.candidate_id,
         'EFFECT_CONFLICT',
-        '与原效果键或任务不符'
+        'The effect key or task differs from the original.'
       )
       ensure(
         env.actor === c.actor || env.admin || env.actor === task.owner,
         'ACCESS_DENIED',
-        '请由任务责任人核对'
+        'Ask the task owner to verify this operation.'
       )
       const dest = destFor(c)
-      ensure(effect.destination === digest(dest), 'OUT_OF_SCOPE', '隔离路径与既有记录不符')
+      ensure(effect.destination === digest(dest), 'OUT_OF_SCOPE', 'The sandbox path differs from the recorded path.')
       effect.state = checkOutput(dest, l, effect.manifest)
       effect.checked_at = utc()
       c.status = effect.state
@@ -619,7 +619,7 @@ export function applyIsolated(l, env, req, snap, g, validate) {
         after: s.checkpoints[effect.checkpoint_id],
         candidate: c.subject,
         change_id: c.change_id,
-        scope: '仅隔离目录副本字节',
+        scope: 'Only the bytes in the isolated copy',
       })
       l.attach(record)
       return {

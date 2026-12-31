@@ -34,7 +34,7 @@ function slice(entry, offset) {
   ensure(
     Number.isSafeInteger(offset) && offset >= 0 && offset < entry.text.length,
     'INVALID_INPUT',
-    '分段偏移无效'
+    'Invalid segment offset.'
   )
   let right = Math.min(offset + chunkSize, entry.text.length)
   if (right < entry.text.length && /[\uD800-\uDBFF]/.test(entry.text[right - 1])) right--
@@ -50,7 +50,7 @@ function slice(entry, offset) {
     chunk: entry.text.slice(offset, right),
     encoding: 'UTF-8 JSON',
     instruction:
-      '使用 read 的 section=message，传 view 和 next 作为 offset。按顺序拼接 chunk 后核对 SHA-256 并解析 JSON。',
+      'Use read with section=message, the original view and next as offset. Join chunks in order and verify SHA-256 before parsing JSON.',
   }
 }
 export async function transmit(api, name, input, invoke) {
@@ -60,7 +60,7 @@ export async function transmit(api, name, input, invoke) {
     ensure(
       entry && entry.scope === (await scope(api, input)),
       'UNKNOWN_MESSAGE',
-      '分段已过期或不在当前授权范围，请重读原请求或按原操作号查询'
+      'The segment expired or is outside your scope. Repeat the read or check the original operation receipt.'
     )
     entry.until = Date.now() + ttl
     return slice(entry, input.offset || 0)
@@ -69,7 +69,7 @@ export async function transmit(api, name, input, invoke) {
   const raw = JSON.stringify(data)
   const bytes = Buffer.byteLength(raw)
   if (bytes <= 256 * 1024) return data
-  ensure(bytes <= maxBytes, 'MESSAGE_LIMIT', '结果过大，请缩小分页或通过本机 CLI 读取完整结果', {
+  ensure(bytes <= maxBytes, 'MESSAGE_LIMIT', 'Result too large. Reduce the page size or use the local CLI.', {
     op_id: data.op_id,
     committed: data.committed,
     bytes,

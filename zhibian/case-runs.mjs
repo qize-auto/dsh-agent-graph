@@ -7,13 +7,13 @@ export function addRun(s, p, g) {
   ensure(
     t && p.snapshot_id === g.snapshot_id && s.current === g.snapshot_id,
     'STALE_REVISION',
-    '验证回执需要当前工作单和已登记的实际快照'
+    'A test receipt requires the current task and a recorded workspace snapshot.'
   )
   const recent = (s.test_runs ??= [])
   ensure(
     !recent.some((x) => x.issuer === p.issuer && x.run_id === p.run_id),
     'IDEMPOTENCY_CONFLICT',
-    '测试运行编号已使用'
+    'Test run ID already used.'
   )
   const names = new Set()
   const results = p.results.map((x) => {
@@ -26,11 +26,11 @@ export function addRun(s, p, g) {
         x.covered.every((k) => g.nodes[k]?.scope === 'text') &&
         (x.status !== 'skip' || x.covered.length === 0),
       'BAD_RECEIPT',
-      '用例必须对应同一份源码的唯一测试定义，跳过的用例没有执行覆盖'
+      'Match each case to a unique test definition in this source version. Skipped cases cannot claim coverage.'
     )
     const line = matches[0].line
     const key = definition(x.path, x.name, line)
-    ensure(!names.has(key), 'BAD_RECEIPT', '同一回执不能重复声明用例')
+    ensure(!names.has(key), 'BAD_RECEIPT', 'A receipt cannot list the same test twice.')
     names.add(key)
     return { ...x, line }
   })

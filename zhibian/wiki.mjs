@@ -4,7 +4,7 @@ const active = (x) => x && !['superseded', 'rejected', 'archived'].includes(x.st
 
 function sourceFor(state, sourceId) {
   const source = state.sources?.[sourceId]
-  ensure(source, 'UNKNOWN_SOURCE', '来源不存在')
+  ensure(source, 'UNKNOWN_SOURCE', 'Source not found.')
   return source
 }
 
@@ -82,16 +82,16 @@ function lint(state, graph) {
     })
   for (const claim of Object.values(claims)) {
     if (!active(claim)) continue
-    if (!claim.source_refs?.length) push('missing_source', 'error', claim.claim_id, '知识声明没有来源')
+    if (!claim.source_refs?.length) push('missing_source', 'error', claim.claim_id, 'Knowledge claim lacks a source.')
     for (const sourceId of claim.source_refs || []) {
       const source = sources[sourceId]
-      if (!source) push('broken_source', 'block', claim.claim_id, '引用的来源不存在', [sourceId])
+      if (!source) push('broken_source', 'block', claim.claim_id, 'Referenced source missing.', [sourceId])
       else if (source.status !== 'current')
-        push('stale_source', source.status === 'invalidated' ? 'block' : 'error', claim.claim_id, '引用来源已失效', [sourceId])
+        push('stale_source', source.status === 'invalidated' ? 'block' : 'error', claim.claim_id, 'Referenced source is stale.', [sourceId])
     }
-    if (claim.status === 'stale') push('stale_claim', 'error', claim.claim_id, '知识声明需要重新核对')
+    if (claim.status === 'stale') push('stale_claim', 'error', claim.claim_id, 'Recheck the knowledge claim.')
     if (claim.status === 'contradicted')
-      push('contradiction', 'block', claim.claim_id, '知识声明存在未解决冲突', claim.contradiction_set || [])
+      push('contradiction', 'block', claim.claim_id, 'The knowledge claim has an unresolved conflict.', claim.contradiction_set || [])
   }
   const byTopic = new Map()
   for (const claim of Object.values(claims)) {
@@ -102,11 +102,11 @@ function lint(state, graph) {
   for (const [topic, rows] of byTopic) {
     const texts = distinct(rows.map((x) => x.text))
     if (texts.length > 1)
-      push('conflict', 'block', topic, '同一主题存在多个当前结论', rows.map((x) => x.claim_id))
+      push('conflict', 'block', topic, 'Multiple current conclusions for one topic.', rows.map((x) => x.claim_id))
     for (let i = 0; i < rows.length; i++)
       for (let j = i + 1; j < rows.length; j++)
         if (semanticConflict(rows[i], rows[j]))
-          push('semantic_conflict', 'block', topic, '同一主题存在互相否定的语义结论', [rows[i].claim_id, rows[j].claim_id])
+          push('semantic_conflict', 'block', topic, 'Conflicting conclusions for the same topic.', [rows[i].claim_id, rows[j].claim_id])
   }
   const semanticGroups = new Map()
   for (const claim of Object.values(claims)) {
@@ -118,16 +118,16 @@ function lint(state, graph) {
     for (let i = 0; i < rows.length; i++)
       for (let j = i + 1; j < rows.length; j++)
         if (semanticConflict(rows[i], rows[j]))
-          push('semantic_conflict', 'block', topic, '历史或当前声明存在互相否定的语义结论', [rows[i].claim_id, rows[j].claim_id])
+          push('semantic_conflict', 'block', topic, 'Historical or current claims contradict one another.', [rows[i].claim_id, rows[j].claim_id])
   }
   for (const item of Object.values(pages)) {
     if (active(item) && !(item.claim_ids || []).length)
-      push('orphan_page', 'warn', item.page_id, '知识页没有声明')
+      push('orphan_page', 'warn', item.page_id, 'Knowledge page contains no claims.')
   }
   for (const gap of graph?.gaps || [])
     if (['missing_export', 'missing_contract_endpoint', 'unresolved', 'unreadable_directory', 'unreadable_or_unstable', 'max_files'].includes(gap.kind))
-      push('graph_gap', 'block', gap.path || gap.kind, '工程图存在未解决覆盖缺口')
-  for (const change of state.unsettled || []) push('unreplayed_change', 'block', change, '知识或影响传播仍未重放')
+      push('graph_gap', 'block', gap.path || gap.kind, 'Project coverage gaps remain.')
+  for (const change of state.unsettled || []) push('unreplayed_change', 'block', change, 'Knowledge or impact replay is pending.')
   return findings
 }
 
@@ -144,7 +144,7 @@ export function knowledgeQuery(state, action, input = {}) {
     return page(state.knowledge_causality || [], input.offset, input.limit)
   if (action === 'read') {
     const item = state.knowledge_pages?.[input.page_id]
-    ensure(item, 'UNKNOWN_KNOWLEDGE', '知识页不存在')
+    ensure(item, 'UNKNOWN_KNOWLEDGE', 'Knowledge page not found.')
     return {
       page: item,
       claims: (item.claim_ids || []).map((x) => state.claims[x]).filter(Boolean),
@@ -156,7 +156,7 @@ export function knowledgeQuery(state, action, input = {}) {
     }
   }
   if (action === 'source') return sourceSummary(sourceFor(state, input.source_id))
-  ensure(false, 'INVALID_INPUT', '未知知识查询动作')
+  ensure(false, 'INVALID_INPUT', 'Unknown knowledge query.')
 }
 
 export function knowledgeMutate(state, action, input, env, graph) {
@@ -174,7 +174,7 @@ export function knowledgeMutate(state, action, input, env, graph) {
   if (action === 'register') {
     const rel = projectPath(input.path)
     const node = graph.nodes[rel]
-    ensure(node, 'UNKNOWN_PATH', '来源路径不存在或未授权')
+    ensure(node, 'UNKNOWN_PATH', 'Source path missing or unauthorized.')
     const source_id = id('source')
     state.sources[source_id] = {
       source_id,
@@ -202,7 +202,7 @@ export function knowledgeMutate(state, action, input, env, graph) {
   }
   if (action === 'replay') {
     const event = state.knowledge_causality.find((x) => x.invalidation_id === input.invalidation_id)
-    ensure(event, 'UNKNOWN_INVALIDATION', '失效传播事件不存在')
+    ensure(event, 'UNKNOWN_INVALIDATION', 'Invalidation event not found.')
     const batch = Math.max(1, Math.min(input.batch_size || 500, 500))
     const pending = event.queue.length ? event.queue : Object.values(state.claims || {}).filter((x) => claimSourceIds(state, x).includes(event.source_id)).map((x) => x.claim_id)
     event.queue = pending.slice(0, batch)
@@ -213,8 +213,8 @@ export function knowledgeMutate(state, action, input, env, graph) {
   }
   if (action === 'propose') {
     const source_ids = distinct(input.source_ids || [])
-    ensure(source_ids.length, 'MISSING_SOURCE', '知识候选至少需要一个来源')
-    for (const sourceId of source_ids) ensure(sourceFor(state, sourceId).status === 'current', 'STALE_SOURCE', '只能引用当前来源')
+    ensure(source_ids.length, 'MISSING_SOURCE', 'A proposed claim needs at least one source.')
+    for (const sourceId of source_ids) ensure(sourceFor(state, sourceId).status === 'current', 'STALE_SOURCE', 'Only current sources can be cited.')
     const candidate_id = id('knowledge-candidate')
     state.knowledge_candidates[candidate_id] = {
       candidate_id,
@@ -236,20 +236,20 @@ export function knowledgeMutate(state, action, input, env, graph) {
     return state.knowledge_candidates[candidate_id]
   }
   if (action === 'review_request') {
-    ensure(env.authenticated, 'ACCESS_DENIED', '独立知识复核需要个人凭据')
+    ensure(env.authenticated, 'ACCESS_DENIED', 'Independent knowledge review requires personal credentials.')
     const candidate = state.knowledge_candidates[input.candidate_id]
-    ensure(candidate?.status === 'proposed', 'UNKNOWN_KNOWLEDGE', '候选不存在或已提交')
+    ensure(candidate?.status === 'proposed', 'UNKNOWN_KNOWLEDGE', 'Candidate missing or already committed.')
     const reviewer = required(input.reviewer, 'reviewer')
-    ensure(reviewer !== env.actor, 'SELF_REVIEW', '候选作者不能自审')
+    ensure(reviewer !== env.actor, 'SELF_REVIEW', 'Authors cannot review their own proposals.')
     const domain = required(input.domain, 'domain')
-    ensure(candidate.review_domains.includes(domain), 'INVALID_INPUT', '未声明该复核领域')
+    ensure(candidate.review_domains.includes(domain), 'INVALID_INPUT', 'Undeclared review domain.')
     const basis = digest([candidate.candidate_id, candidate.snapshot_id, candidate.source_refs, candidate.text, candidate.review_domains])
     ensure(
       !Object.values(state.knowledge_reviews).some(
         (x) => x.candidate_id === candidate.candidate_id && x.reviewer === reviewer && x.domain === domain && x.status === 'pending' && x.basis === basis
       ),
       'DUPLICATE_REVIEW',
-      '该知识复核已发起'
+      'This knowledge review has already been requested.'
     )
     const review = {
       review_id: id('knowledge-review'),
@@ -267,15 +267,15 @@ export function knowledgeMutate(state, action, input, env, graph) {
     return review
   }
   if (action === 'review') {
-    ensure(env.authenticated, 'ACCESS_DENIED', '独立知识复核需要个人凭据')
+    ensure(env.authenticated, 'ACCESS_DENIED', 'Independent knowledge review requires personal credentials.')
     const review = state.knowledge_reviews[input.review_id]
-    ensure(review && review.reviewer === env.actor, 'ACCESS_DENIED', '只有指定复核者可以提交意见')
+    ensure(review && review.reviewer === env.actor, 'ACCESS_DENIED', 'Only the assigned reviewer can submit a decision.')
     const candidate = state.knowledge_candidates[review.candidate_id]
     const basis = digest([candidate.candidate_id, candidate.snapshot_id, candidate.source_refs, candidate.text, candidate.review_domains])
-    ensure(review.status === 'pending' && input.review_basis === basis, 'STALE_REVISION', '知识候选或复核依据已变化')
-    ensure(['approve', 'reject', 'revoke'].includes(input.verdict), 'INVALID_INPUT', '无效复核结论')
+    ensure(review.status === 'pending' && input.review_basis === basis, 'STALE_REVISION', 'The candidate or review basis changed.')
+    ensure(['approve', 'reject', 'revoke'].includes(input.verdict), 'INVALID_INPUT', 'Invalid verdict.')
     if (input.verdict === 'revoke') {
-      ensure(review.status === 'approved', 'NOT_READY', '只能撤回已通过的复核')
+      ensure(review.status === 'approved', 'NOT_READY', 'Only approvals can be revoked.')
       review.status = 'revoked'
     } else review.status = input.verdict === 'approve' ? 'approved' : 'rejected'
     review.opinions.push({ at: utc(), actor: env.actor, verdict: input.verdict, detail: required(input.detail, 'detail'), artifact_ref: required(input.artifact_ref, 'artifact_ref') })
@@ -283,10 +283,10 @@ export function knowledgeMutate(state, action, input, env, graph) {
   }
   if (action === 'combine') {
     const ids = distinct(input.candidate_ids || []).sort()
-    ensure(ids.length >= 2, 'INVALID_INPUT', '组合至少需要两个知识候选')
+    ensure(ids.length >= 2, 'INVALID_INPUT', 'Combine at least two proposed claims.')
     const candidates = ids.map((x) => state.knowledge_candidates[x])
-    ensure(candidates.every((x) => x?.status === 'proposed'), 'UNKNOWN_KNOWLEDGE', '组合候选必须处于 proposed')
-    ensure(new Set(candidates.map((x) => x.snapshot_id)).size === 1, 'STALE_REVISION', '组合候选不属于同一快照')
+    ensure(candidates.every((x) => x?.status === 'proposed'), 'UNKNOWN_KNOWLEDGE', 'All candidates must have proposed status.')
+    ensure(new Set(candidates.map((x) => x.snapshot_id)).size === 1, 'STALE_REVISION', 'Candidates belong to different snapshots.')
     const conflicts = []
     for (let i = 0; i < candidates.length; i++)
       for (let j = i + 1; j < candidates.length; j++)
@@ -301,27 +301,27 @@ export function knowledgeMutate(state, action, input, env, graph) {
       const reviews = candidate.review_ids.map((x) => state.knowledge_reviews[x]).filter((x) => x?.status === 'approved')
       for (const review of reviews) approvals.push(review)
       const domains = new Set(reviews.map((x) => x.domain))
-      ensure(candidate.review_domains.every((x) => domains.has(x)), 'REVIEW_REQUIRED', '组合缺少独立知识复核')
+      ensure(candidate.review_domains.every((x) => domains.has(x)), 'REVIEW_REQUIRED', 'The combination lacks independent knowledge review.')
     }
-    ensure(new Set(approvals.map((x) => x.reviewer)).size >= 2, 'DISTINCT_REVIEWER', '组合需要至少两个独立复核者')
+    ensure(new Set(approvals.map((x) => x.reviewer)).size >= 2, 'DISTINCT_REVIEWER', 'At least two independent reviewers are required.')
     row.status = 'ready'
     row.reviews = approvals.map((x) => x.review_id)
     return row
   }
   if (['commit', 'correct'].includes(action)) {
     const candidate = state.knowledge_candidates[input.candidate_id]
-    ensure(candidate, 'UNKNOWN_KNOWLEDGE', '知识候选不存在')
-    ensure(candidate.snapshot_id === graph.snapshot_id, 'STALE_REVISION', '知识候选依据已变化')
+    ensure(candidate, 'UNKNOWN_KNOWLEDGE', 'Knowledge candidate not found.')
+    ensure(candidate.snapshot_id === graph.snapshot_id, 'STALE_REVISION', 'The knowledge basis changed.')
     for (const candidateId of candidate.code_candidate_ids || []) {
       const code = Object.values(state.intents || {}).find((x) => x.candidate_id === candidateId)
-      ensure(code && ['staged', 'committed'].includes(code.status) && code.task === candidate.task_id && code.baseline === graph.snapshot_id, 'STALE_REVISION', '知识候选与代码候选不再属于同一任务或快照')
+      ensure(code && ['staged', 'committed'].includes(code.status) && code.task === candidate.task_id && code.baseline === graph.snapshot_id, 'STALE_REVISION', 'The knowledge and code candidates no longer share a task and snapshot.')
     }
     if (candidate.review_domains?.length) {
       const approved = candidate.review_ids
         .map((x) => state.knowledge_reviews[x])
         .filter((x) => x?.status === 'approved')
-      ensure(candidate.review_domains.every((x) => approved.some((r) => r.domain === x)), 'REVIEW_REQUIRED', '知识候选缺少独立领域复核')
-      ensure(new Set(approved.map((x) => x.reviewer)).size >= candidate.review_domains.length, 'DISTINCT_REVIEWER', '知识候选需要独立复核者')
+      ensure(candidate.review_domains.every((x) => approved.some((r) => r.domain === x)), 'REVIEW_REQUIRED', 'Independent domain review is missing.')
+      ensure(new Set(approved.map((x) => x.reviewer)).size >= candidate.review_domains.length, 'DISTINCT_REVIEWER', 'The knowledge candidate needs independent reviewers.')
     }
     const page_id = input.page_id || id('knowledge-page')
     const existing = Object.values(state.claims).filter((x) => active(x) && x.topic === candidate.topic && x.text !== candidate.text)
@@ -377,7 +377,7 @@ export function knowledgeMutate(state, action, input, env, graph) {
     candidate.committed_claim = claim_id
     return { page: target, claim, conflicts: conflict_ids }
   }
-  ensure(false, 'INVALID_INPUT', '未知知识写入动作')
+  ensure(false, 'INVALID_INPUT', 'Unknown knowledge write action.')
 }
 
 export function runKnowledgeLint(state, graph) {

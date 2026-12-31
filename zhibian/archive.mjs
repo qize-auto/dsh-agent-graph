@@ -59,7 +59,7 @@ function collectGit(snap, opts, db, excluded) {
     }
   for (const hash of missing) {
     if (left <= 0) break
-    ensure(/^[a-f0-9]{40,64}$/.test(hash), 'BAD_GIT_OBJECT', 'Git 对象标识无效')
+    ensure(/^[a-f0-9]{40,64}$/.test(hash), 'BAD_GIT_OBJECT', 'Invalid Git object ID.')
     try {
       const buf = execFileSync(
         opts.gitBinary || 'git',
@@ -110,7 +110,7 @@ export function checkpoint(db, snap, s, task, env, input) {
       continue
     }
     const hash = db.put(f.bytes)
-    ensure(hash === f.hash, 'UNSTABLE_WORKSPACE', '文件内容与快照不一致')
+    ensure(hash === f.hash, 'UNSTABLE_WORKSPACE', 'File contents differ from the snapshot.')
     size += f.size
     files.push({ path: f.rel, hash, size: f.size, mode: f.mode })
   }
@@ -167,7 +167,7 @@ export function checkpoint(db, snap, s, task, env, input) {
 
 export function recoverView(db, s, input) {
   const cp = s.checkpoints[input.checkpoint_id || s.last_checkpoint]
-  ensure(cp, 'UNKNOWN_CHECKPOINT', '没有可用的检查点')
+  ensure(cp, 'UNKNOWN_CHECKPOINT', 'No checkpoint is available.')
   const manifest = db.json(cp.manifest)
   const inherited =
     manifest.project_id !== s.project_id &&
@@ -180,19 +180,19 @@ export function recoverView(db, s, input) {
   ensure(
     (manifest.project_id === s.project_id || inherited) && manifest.snapshot_id === cp.snapshot_id,
     'INTEGRITY',
-    '检查点不属于当前项目'
+    'The checkpoint belongs to another project.'
   )
   const layer = input.layer || 'working'
   const entries = manifest.layers[layer]
-  ensure(Array.isArray(entries), 'UNKNOWN_LAYER', '此检查点不包含所选版本')
+  ensure(Array.isArray(entries), 'UNKNOWN_LAYER', 'This checkpoint does not contain the requested layer.')
   const seen = new Set()
   for (const entry of entries) {
     const rel = projectPath(entry.path)
     const key = process.platform === 'win32' ? rel.normalize('NFC').toLowerCase() : rel
-    ensure(!seen.has(key), 'PATH_CONFLICT', '恢复路径碰撞')
+    ensure(!seen.has(key), 'PATH_CONFLICT', 'Restore path collision.')
     seen.add(key)
     const b = db.get(entry.hash)
-    ensure(b.length === entry.size, 'INTEGRITY', '内容长度不符')
+    ensure(b.length === entry.size, 'INTEGRITY', 'Content length mismatch.')
   }
   return {
     cp: {
@@ -213,20 +213,20 @@ export function restoreCopy(db, s, input, env) {
   ensure(
     dest && canonicalPath(dest) === dest && !inside(env.root, dest) && !inside(env.state, dest),
     'OUT_OF_SCOPE',
-    '请在启动时指定新的隔离恢复目录 --restore'
+    'Set --restore to a new isolated directory at startup.'
   )
-  ensure(!fs.existsSync(dest), 'EXISTS', '恢复目录已存在，原内容未覆盖')
-  ensure(input.manifest === cp.manifest, 'STALE_REVISION', '请先核对恢复清单')
+  ensure(!fs.existsSync(dest), 'EXISTS', 'The restore directory already exists. Existing files are unchanged.')
+  ensure(input.manifest === cp.manifest, 'STALE_REVISION', 'Verify the recovery manifest first.')
   const parent = path.dirname(dest)
-  ensure(fs.statSync(parent).isDirectory(), 'INVALID_PATH', '恢复目录的父目录不存在')
+  ensure(fs.statSync(parent).isDirectory(), 'INVALID_PATH', 'The parent of the restore directory does not exist.')
   const stage = fs.mkdtempSync(path.join(parent, '.zhibian-recovery-'))
   for (const f of entries) {
     const file = fileAt(stage, f.path)
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.writeFileSync(file, db.get(f.hash), { flag: 'wx', mode: f.mode & 0o777 })
-    ensure(digest(fs.readFileSync(file)) === f.hash, 'INTEGRITY', '复原内容比对失败')
+    ensure(digest(fs.readFileSync(file)) === f.hash, 'INTEGRITY', 'Restored content failed verification.')
   }
-  ensure(!fs.existsSync(dest), 'EXISTS', '恢复期间目标发生变化，已停止')
+  ensure(!fs.existsSync(dest), 'EXISTS', 'The destination changed during recovery. Recovery stopped.')
   fs.renameSync(stage, dest)
   return {
     checkpoint_id: cp.checkpoint_id,
@@ -234,7 +234,7 @@ export function restoreCopy(db, s, input, env) {
     layer,
     files: entries.length,
     verified: true,
-    scope: '仅清单内的普通文件字节，未创建活动 Git 元数据或启动项目',
+    scope: 'Restored only regular files in the manifest. No active Git metadata was created and the project was not started.',
     excluded: cp.excluded,
     gaps: cp.gaps,
   }
@@ -257,7 +257,7 @@ export function checkOutput(dest, l, manifest, layer = 'working') {
         ensure(
           item.isFile() && expected.has(rel) && digest(fs.readFileSync(abs)) === expected.get(rel),
           'INTEGRITY',
-          '输出核对不符'
+          'Output verification failed.'
         )
         expected.delete(rel)
       }
@@ -271,12 +271,12 @@ export function checkOutput(dest, l, manifest, layer = 'working') {
 
 export function restoreOperation(l, env, req, validate, session) {
   const op = req.op_id
-  ensure(['restore', 'reconcile'].includes(req.action), 'INVALID_INPUT', '恢复动作无效')
+  ensure(['restore', 'reconcile'].includes(req.action), 'INVALID_INPUT', 'Invalid recovery action.')
   const dest = env.restore
   ensure(
     dest && canonicalPath(dest) === dest && !inside(env.root, dest) && !inside(env.state, dest),
     'OUT_OF_SCOPE',
-    '请指定隔离输出目录'
+    'Choose an isolated output directory.'
   )
   const original = req.action === 'reconcile' ? required(req.lookup_op, 'lookup_op') : op
   const key = 'restore-' + digest([env.state, original])
@@ -288,15 +288,15 @@ export function restoreOperation(l, env, req, validate, session) {
       { ...req, op_id: journal, action: 'restore_intent', requested_op: op },
       (s) => {
         validate(s)
-        ensure(!fs.existsSync(dest), 'EXISTS', '恢复目录已存在')
-        ensure(fs.statSync(path.dirname(dest)).isDirectory(), 'INVALID_PATH', '恢复目录的父目录不存在')
+        ensure(!fs.existsSync(dest), 'EXISTS', 'The restore directory already exists.')
+        ensure(fs.statSync(path.dirname(dest)).isDirectory(), 'INVALID_PATH', 'The parent of the restore directory does not exist.')
         const { cp, layer } = recoverView(l, s, req)
-        ensure(req.manifest === cp.manifest, 'STALE_REVISION', '请先核对清单')
+        ensure(req.manifest === cp.manifest, 'STALE_REVISION', 'Verify the manifest first.')
         ensure(
           !s.effects[key] &&
             !Object.values(s.effects).some((e) => e.destination === digest(dest) && e.state !== 'failed'),
           'EFFECT_CONFLICT',
-          '该目标已签发恢复操作，请核对旧回执'
+          'A restore was already issued for this destination. Check the original receipt.'
         )
         const effect = {
           op_id: op,
@@ -311,7 +311,7 @@ export function restoreOperation(l, env, req, validate, session) {
           manifest: cp.manifest,
           layer,
           request_digest: digest(req),
-          description: '恢复 ' + layer + ' 层到全新目录',
+          description: 'Restore the ' + layer + ' layer to a new directory',
         }
         s.effects[key] = effect
         return effect
@@ -321,7 +321,7 @@ export function restoreOperation(l, env, req, validate, session) {
     if (first.replayed) {
       const done = l.replay(op, req)
       if (done) return done
-      ensure(false, 'EFFECT_UNKNOWN', '已提交恢复意图，请按原操作号 reconcile')
+      ensure(false, 'EFFECT_UNKNOWN', 'Restore intent recorded. Reconcile using the original operation ID.')
     }
     const s = l.read(() => l.data())
     env.beforeMaterialize?.()
@@ -342,7 +342,7 @@ export function restoreOperation(l, env, req, validate, session) {
       ensure(
         effect?.kind === 'restore' && effect.destination === digest(dest),
         'EFFECT_CONFLICT',
-        '未找到对应目录的原恢复意图'
+        'No restore intent matches this directory.'
       )
       const cp = s.checkpoints[effect.checkpoint_id]
       effect.state = checkOutput(dest, l, effect.manifest, effect.layer)
@@ -359,7 +359,7 @@ export function restoreOperation(l, env, req, validate, session) {
         source_op: original,
         excluded: cp.excluded,
         gaps: cp.gaps,
-        scope: '隔离目录中清单范围内的文件字节',
+        scope: 'Only file contents listed in the manifest under the isolated directory',
       }
     },
     session

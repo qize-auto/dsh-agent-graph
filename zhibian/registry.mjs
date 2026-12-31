@@ -37,18 +37,18 @@ export function createEndpoint(settings) {
       !settings.attestors &&
       !settings.contracts,
     'INVALID_INPUT',
-    '项目清单模式请在清单内指定各自工程、规则和状态目录'
+    'Set the root, policy and state for each project in the registry.'
   )
   const file = canonicalPath(settings.projects)
   const content = fs.readFileSync(file)
-  ensure(content.length < 1024 * 1024, 'BAD_POLICY', '工程清单过大')
+  ensure(content.length < 1024 * 1024, 'BAD_POLICY', 'The project registry is too large.')
   const parsed = definition.safeParse(JSON.parse(content.toString('utf8').replace(/^\uFEFF/, '')))
-  ensure(parsed.success, 'BAD_POLICY', '请提供版本 1 工程清单和明确的项目键')
+  ensure(parsed.success, 'BAD_POLICY', 'Provide a version 1 registry with explicit project keys.')
   const hash = digest(content)
   const services = new Map()
   const dirs = []
   const entries = Object.entries(parsed.data.projects)
-  ensure(entries.length && entries.length <= 64, 'BAD_POLICY', '单一清单支持 1 至 64 个工程')
+  ensure(entries.length && entries.length <= 64, 'BAD_POLICY', 'A registry must contain 1 to 64 projects.')
   for (const [key, entry] of entries) {
     const config = { ...settings, projects: undefined, mode: 'local' }
     for (const [field, value] of Object.entries(entry)) {
@@ -61,7 +61,7 @@ export function createEndpoint(settings) {
       ensure(
         !inside(dir, file) && !dirs.some((other) => inside(other, dir) || inside(dir, other)),
         'OUT_OF_SCOPE',
-        '配置、多个工程、恢复区与状态库的路径必须独立'
+        'Keep configuration, projects, restore targets and state directories separate.'
       )
       dirs.push(dir)
     }
@@ -71,7 +71,7 @@ export function createEndpoint(settings) {
   return {
     env: { projects: file, mode: settings.mode || 'local', actor: first.actor, ttl: first.ttl },
     async call(name, a = {}) {
-      ensure(digest(fs.readFileSync(file)) === hash, 'POLICY_DRIFT', '工程清单已发生变化，请重新连接')
+      ensure(digest(fs.readFileSync(file)) === hash, 'POLICY_DRIFT', 'The project registry changed. Reconnect to review it.')
       const { project_key, ...args } = a
       if (name === 'open' && !project_key && a.mode !== 'enroll' && !a.project_id) {
         const projects = []
@@ -79,11 +79,11 @@ export function createEndpoint(settings) {
           authenticate(api.env)
           projects.push({ key, name: path.basename(api.env.root), mode: api.env.mode })
         }
-        return { selection_required: true, projects, next: '请在每次调用中明确传入 project_key' }
+        return { selection_required: true, projects, next: 'Pass project_key on every request.' }
       }
-      ensure(project_key, 'SELECT_PROJECT', '未指定项目键，不会沿用其他调用的工程')
+      ensure(project_key, 'SELECT_PROJECT', 'Supply a project key. Selections do not carry over between calls.')
       const service = services.get(project_key)
-      ensure(service, 'UNKNOWN_PROJECT', '未获准的项目键')
+      ensure(service, 'UNKNOWN_PROJECT', 'This project key is not authorized.')
       return service.call(name, args)
     },
     close() {

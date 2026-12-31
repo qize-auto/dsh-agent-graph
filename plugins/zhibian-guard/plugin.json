@@ -1,11 +1,12 @@
 {
   "name": "zhibian-guard",
-  "displayName": "知变复核与审计",
+  "displayName": "Zhibian Guard",
+  "logo": "assets/logo.svg",
   "version": "1.3.0",
-  "description": "用知变 MCP 检查代码改动的影响范围、遗漏和验证证据。需要 Node.js >= 24.15.0 和 npx。",
+  "description": "Trace code changes, find affected tests and check review evidence from your workspace. Requires Node.js 24.15.0 or newer and npx.",
   "suggestedPrompts": [
-    "只读核对当前工作区和解析缺口",
-    "评估本次改动的下游影响并列出应运行的测试",
-    "核对本次任务尚未验证的项目"
+    "Confirm the workspace and show what static analysis could miss.",
+    "Trace this change to its downstream consumers and tests.",
+    "Which checks are still open for this task?"
   ]
 }

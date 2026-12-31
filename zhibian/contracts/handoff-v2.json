@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:zhibian:handoff:full:2.0",
-  "title": "知变通用 MCP · 完整接手视图 2.0",
-  "description": "产品 1.2。全量授权视图结构。服务端须针对所有效果动作重新取权威事实并验证关系。校验本文件不能授予权限。",
+  "title": "Zhibian MCP handoff view 2.0",
+  "description": "Full authorized view introduced in version 1.2. Verify permissions and current facts on the server before any operation with side effects.",
   "type": "object",
   "properties": {
     "schema_version": {

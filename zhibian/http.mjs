@@ -64,10 +64,10 @@ export async function startHttp(settings) {
   ensure(
     (!settings.bind || settings.bind === loopback) && settings.root && settings.access && !settings.credential,
     'ACCESS_DENIED',
-    'HTTP 仅允许绑定 127.0.0.1，须设置 --root 和 --access，每位调用人分别提供个人令牌'
+    'HTTP requires 127.0.0.1, --root, --access and a personal token for each caller.'
   )
   const port = Number(settings.port ?? 0)
-  ensure(Number.isInteger(port) && port >= 0 && port <= 65535, 'INVALID_INPUT', '无效端口')
+  ensure(Number.isInteger(port) && port >= 0 && port <= 65535, 'INVALID_INPUT', 'Invalid port.')
   const server = createServer({ requestTimeout: 30000, headersTimeout: 10000 }, (req, res) => {
     const origin = new URL('http://' + loopback + ':' + server.address().port + '/mcp')
     receive(req, res, settings, origin).catch(() => reject(res, 400))

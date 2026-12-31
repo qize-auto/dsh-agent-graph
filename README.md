@@ -1,60 +1,77 @@
-# 知变 1.3 MCP (`zhibian-mcp`)
+# Zhibian
 
-面向 AI 编码 Agent（Claude Code、Cursor、Codex、Antigravity、Windsurf 等）与开发者的**本地项目 AST 符号级影响分析、全栈跨端路由/契约追踪、跨 Agent 状态交接与可验证恢复 MCP 服务**。
+Trace a code change from the **first edit** to the **tests that cover it**.
 
-- **零侵入接入**：目标工程无需安装任何依赖，状态库严格隔离在工程之外（`~/.zhibian/local/<repo>-<hash8>`）。
-- **跨语言精准影响面**：支持 TypeScript/JavaScript/Vue/Svelte、Python（FastAPI/Flask/pytest）、Go（Gin/Echo/Chi/Go 1.22 `net/http`）、Java（Spring Boot）、Rust、C#、C++、Ruby、PHP、Shell/PowerShell；自动推断跨端 DTO 契约与参数化 HTTP 路由，Hub 剪枝去噪 80%+。
-- **防失误硬门禁与恢复**：并发写锁防冲突（追加型日志可共享）、未登记修改与陈旧依据硬拦截、四类运行时盲区显式披露、离线交互式 HTML 审计与 ROI 看板。
-- **单对话框严格绑定单项目**：`mcp-auto` 原生支持 MCP `roots/list` 动态绑定当前工作区 + 就近项目边界识别，避免父目录 `.git` 吞并兄弟项目或跨对话框串仓。
+[![Cross-platform tests](https://github.com/qize-auto/dsh-agent-graph/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/qize-auto/dsh-agent-graph/actions/workflows/ci.yml)
+[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A524.15.0-28744B)](https://nodejs.org/)
+[![License](https://img.shields.io/badge/license-MIT-315B85)](LICENSE)
 
-## 环境要求
+Zhibian is a local code analysis server for developers and AI coding agents. It connects to your editor over the Model Context Protocol (MCP). You can also run it directly from a terminal.
 
-- **Node.js `>= 24.15.0`**（内置 `node:sqlite`，写入模式要求 SQLite `>= 3.51.3`）
-- **Python 3**（用于 Python 静态 AST 解析）
-- **Git**（用于工作区/暂存区/HEAD 分层清点与 `diff-impact`）
+Suppose you rename a field in a Python response model. Which TypeScript clients still read the old name? Which tests exercise those clients? Zhibian follows imports, HTTP routes and data contracts, then shows where static analysis runs out of evidence. If another agent takes over, it can pick up the review from the same snapshot.
 
-## 快速开始（macOS / Linux / Windows 通用）
+[Quick start](#quick-start) · [Connect your editor](#connect-your-editor) · [Agent guide](zhibian/AGENT-GUIDE.md) · [Operations](zhibian/OPERATIONS.md) · [Changelog](CHANGELOG.md)
 
-```bash
-# 1. 安装锁定依赖
+![An offline Zhibian report showing a sample code change, its dependencies and outstanding checks](docs/review.png)
+
+*An isolated example with 29 checks still open. The review queue shows why the change is blocked.*
+
+## Quick start
+
+Use **Node.js 24.15.0 or newer** with npm. Install Git for change analysis and Python 3 for Python parsing. Writes require SQLite 3.51.3 or newer. The environment check reports the version bundled with Node.js.
+
+```sh
+git clone https://github.com/qize-auto/dsh-agent-graph.git
+cd dsh-agent-graph
 npm ci --prefix zhibian --ignore-scripts
-
-# 2. 环境自检与全量回归测试（200+ 项）
-node zhibian/cli.mjs doctor
-npm test
-
-# 3. 零配置预览当前 Git 改动影响面（纯只读，不写状态库）
-node zhibian/cli.mjs diff-impact --root .
-node zhibian/cli.mjs diff-impact --root . --base main
-
-# 4. 生成通用 MCP 客户端配置（可选 --register 加入多工程白名单）
-node zhibian/cli.mjs init --root . --identity dev
+npm run doctor
+npm run demo
 ```
 
-## 安装与插件市场
+The demo uses a temporary project. One agent changes an input, a second agent checks six layers of dependent code, and the demo verifies that it can recover the original file in isolation.
 
-**1.3.0 待发布。** 当前可从源码运行。发布者确认 npm 包归属并发布后，再启用依赖该包的市场插件。不要在包来源未确认时运行自动安装命令。
+### Review your own changes
 
-### Antigravity 插件
+Run these commands from the clone. Replace `../my-app` with the path to your repository.
 
-[知变复核与审计](plugins/zhibian-guard/README.md) 是独立插件。上架后在插件市场搜索 `zhibian-guard`，安装并启用。宿主读取 `rules/AGENTS.md`，按需加载 `zhibian-workflow`，并通过 `mcp_config.json` 启动 MCP。需要 Node.js >= 24.15.0、npm 和 npx。若已手动注册同名服务，请只启用一个入口。
-
-首次请求“只读核对当前工程和解析缺口”，确认 `zhibian_open` 返回预期根目录。登记后外置库会保存授权文件和版本。切换工作区后重新核对，多个根目录时按目标明确选择 `project_key`。
-
-从仓库根目录检查插件和 npm 包（检查不安装插件）：
-
-```bash
-agy plugin validate plugins/zhibian-guard --strict
-npm pack ./zhibian --dry-run
+```sh
+node zhibian/cli.mjs diff-impact --root ../my-app
+node zhibian/cli.mjs diff-impact --root ../my-app --base origin/main
 ```
 
-市场提交时以 `plugins/zhibian-guard` 为插件根目录，保留其子目录结构。npm 分发目标为 `zhibian` 子包，仓库根包保持私有。部分 npm 版本执行 `npm pack --dry-run --prefix zhibian` 时仍选择当前目录，务必核对输出名为 `zhibian-mcp`。
+The first command inspects local changes. The second compares against a Git reference in the target repository. Neither creates a project database.
 
-### 其他 MCP 客户端
+| Start with | What to check |
+| --- | --- |
+| A changed function | Follow imports and calls to downstream consumers. |
+| A route or schema | Check client requests, server handlers and inferred data contracts. |
+| A long list of matches | Start with the focused results, then review high-degree modules and runtime blind spots. |
+| An interrupted task | Resume the last checkpoint and inspect unresolved changes, tests and risks. |
 
-从源码接入时，在仓库根目录执行 `node zhibian/cli.mjs init --root . --identity agent`，按输出选择 `mcp-auto` 配置。客户端提供 `roots/list` 时可动态绑定工作区，否则需确保启动目录或工程清单正确。
+## Connect your editor
 
-npm 发布后可用 `npx -y zhibian-mcp doctor` 自检。支持 JSON 的客户端可复用以下配置。使用 TOML 的客户端可填写相同命令和参数。
+```sh
+node zhibian/cli.mjs init --root ../my-app --identity editor
+```
+
+Copy `client_configs.mcp_json` or `client_configs.codex_toml` into your client. The generated `mcp-auto` configuration follows the workspace supplied by the client. If the client does not advertise roots, verify its launch directory and project registry. For a fixed, read-only connection, use `node zhibian/cli.mjs config --root ../my-app --mode inspect --identity reader`.
+
+Try this prompt first.
+
+> Open this workspace in read-only mode. Confirm the project root, list the affected tests and explain which dependencies you could not resolve. Do not register the project or change files.
+
+| Profile | Tools | Best for |
+| --- | ---: | --- |
+| `lite` | 11 | Everyday analysis, change tracking and verification. Default for `mcp-auto` and `init`. |
+| `full` | 27 | Handoffs, reviews, recovery, knowledge management and audits. Default for `mcp`. |
+
+Add `--profile full` to `init` or `mcp-auto` for the complete catalog. Profiles control tool discovery. Permissions come from server mode and access policy.
+
+## Antigravity plugin
+
+The [Zhibian Guard plugin](plugins/zhibian-guard/README.md) bundles a persistent rule, the `zhibian-workflow` skill and an MCP configuration. The plugin and npm package are prepared for release. **Use the source setup above until the official package is published and verified.** The plugin runs `npx -y`, which can download and execute code.
+
+After publication, install **Zhibian Guard** from the marketplace and enable it. Keep only one server named `zhibian`. Other JSON-based clients can use the same configuration.
 
 ```json
 {
@@ -67,18 +84,20 @@ npm 发布后可用 `npx -y zhibian-mcp doctor` 自检。支持 JSON 的客户�
 }
 ```
 
-多仓库显式白名单模式（严格要求每次调用携带 `project_key`）：
+## What stays on your machine
 
-```bash
-node zhibian/cli.mjs init --root ../repo-a --register --key repo-a
-node zhibian/cli.mjs init --root ../repo-b --register --key repo-b
-node zhibian/cli.mjs projects
+Inspection works without registration. Explicit enrollment stores eligible file contents, Git versions and review evidence outside the project, typically under `~/.zhibian/local/<repo>-<hash8>`. Treat the database, backups and exported reports as project data. Your MCP client controls what it sends to its model provider.
+
+Static analysis can miss dynamic imports, reflection, messaging and database changes. A local review result only covers the recorded scope. Check build, deployment and recovery evidence separately.
+
+## Development
+
+```sh
+npm test
+npm pack ./zhibian --dry-run
+agy plugin validate plugins/zhibian-guard --strict
 ```
 
-## 核心文档
+The last command requires the Antigravity CLI. Check that npm identifies the package as `zhibian-mcp`. The repository root is a private workspace. Some npm versions still select it with `--prefix` alone.
 
-- [完整使用说明与 CLI 速查](zhibian/README.md)
-- [Agent 调用与交接协议（27 工具）](zhibian/AGENT-GUIDE.md)
-- [权限、存储、备份恢复与排错](zhibian/OPERATIONS.md)
-- [外部证明与范围判定](zhibian/ATTESTATIONS.md)
-- [安全策略与漏洞披露](SECURITY.md) · [贡献指南](CONTRIBUTING.md) · [更新日志](CHANGELOG.md)
+[CLI reference](zhibian/README.md) · [External evidence](zhibian/ATTESTATIONS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)

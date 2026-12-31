@@ -2,7 +2,7 @@ import { distinct, ensure, id, required, utc } from './common.mjs'
 import { invalidateReviews, matches } from './tracking.mjs'
 
 function checkProof(s, r, g, ids) {
-  ensure(ids?.length, 'MISSING_EVIDENCE', '必须关联当前版本的复验依据')
+  ensure(ids?.length, 'MISSING_EVIDENCE', 'Link retest evidence for the current revision.')
   for (const key of ids) {
     const e = s.evidence[key]
     ensure(
@@ -15,7 +15,7 @@ function checkProof(s, r, g, ids) {
         e.environment === r.environment &&
         e.paths.some((p) => matches(r.scope, p)),
       'RETEST_SCOPE',
-      '证据与目标、任务、版本或环境不一致'
+      'Evidence does not match the target, task, revision or environment.'
     )
   }
 }
@@ -44,7 +44,7 @@ export function riskUpdate(s, t, a, g, env) {
       ['security', 'functional', 'compatibility', 'data', 'operational', 'unknown'].includes(category) &&
         ['critical', 'high', 'medium', 'low', 'unknown'].includes(severity),
       'INVALID_INPUT',
-      '问题分类或严重度无效'
+      'Invalid issue category or severity.'
     )
     const key = id('risk')
     r = {
@@ -70,25 +70,25 @@ export function riskUpdate(s, t, a, g, env) {
     }
     s.issues[key] = r
   } else {
-    ensure(r && r.task === t.task_id, 'UNKNOWN_RISK', '没有对应问题')
-    ensure(a.risk_rev === r.rev, 'STALE_REVISION', '问题已更新')
+    ensure(r && r.task === t.task_id, 'UNKNOWN_RISK', 'Issue not found.')
+    ensure(a.risk_rev === r.rev, 'STALE_REVISION', 'Issue updated. Refresh before continuing.')
     if (a.action === 'assess') {
       ensure(
         ['affected', 'not_affected', 'investigating', 'unknown'].includes(a.impact_status),
         'INVALID_INPUT',
-        '缺少影响判定'
+        'Provide an impact assessment.'
       )
       if (a.impact_status === 'not_affected') checkProof(s, r, g, evidence_ids)
       r.impact_status = a.impact_status
       r.status = a.impact_status === 'not_affected' ? 'not_affected' : 'open'
       r.treatment = r.status === 'not_affected' ? 'not_applicable' : 'open'
     } else if (a.action === 'treat') {
-      ensure(['mitigated', 'open', 'accepted_until'].includes(a.treatment), 'INVALID_INPUT', '需要处置方式')
+      ensure(['mitigated', 'open', 'accepted_until'].includes(a.treatment), 'INVALID_INPUT', 'Specify a treatment.')
       if (a.treatment === 'accepted_until') {
         ensure(
           !r.mustResolve && a.due && Date.parse(a.due) > Date.now() && env.admin,
           'ACCESS_DENIED',
-          '仅协调者可限期接受非关键项'
+          'Only a coordinator can accept a noncritical issue for a limited period.'
         )
       }
       r.status = r.treatment = a.treatment
@@ -98,13 +98,13 @@ export function riskUpdate(s, t, a, g, env) {
       r.impact_status = 'fixed'
       r.verified_snapshot = g.snapshot_id
     } else {
-      ensure(a.action === 'reopen', 'INVALID_INPUT', '未知问题操作')
+      ensure(a.action === 'reopen', 'INVALID_INPUT', 'Unknown issue action.')
       r.status = r.treatment = 'reopened'
       r.impact_status = 'investigating'
     }
   }
   if (a.due) {
-    ensure(Number.isFinite(Date.parse(a.due)), 'INVALID_INPUT', '截止时间格式无效')
+    ensure(Number.isFinite(Date.parse(a.due)), 'INVALID_INPUT', 'Invalid deadline format.')
     r.due = a.due
   }
   if (a.next) r.next = required(a.next, 'next')
@@ -128,7 +128,7 @@ export function riskUpdate(s, t, a, g, env) {
   return { risk_id: r.id, risk_rev: r.rev, status: r.status, feature_id: r.feature_id }
 }
 
-const protectedLabel = '受限问题，请由获授权的风险复核者核实'
+const protectedLabel = 'Restricted issue. Ask an authorized risk reviewer to verify it.'
 function canReadDetails(env) {
   return env.authenticated && env.roles.includes('risk_reader')
 }
@@ -138,17 +138,17 @@ export function riskView(r, env, ledger) {
   return { ...r, ...details, timeline: r.timeline.map((item, i) => ({ ...item, ...timeline[i] })) }
 }
 export function submitRisk(s, t, a, g, env, ledger) {
-  ensure(a.action !== 'record' || !a.risk_id, 'INVALID_INPUT', '新增问题请由服务签发编号')
+  ensure(a.action !== 'record' || !a.risk_id, 'INVALID_INPUT', 'The service assigns IDs to new issues.')
   const prior = a.action === 'record' ? null : s.issues[a.risk_id]
   if (prior && a.visibility)
     ensure(
       (prior.restricted ? 'restricted' : 'project') === a.visibility,
       'INVALID_INPUT',
-      '更新不能改变已归档内容的授权范围'
+      'An update cannot change access to archived material.'
     )
   const restrict = a.action === 'record' ? a.visibility === 'restricted' : !!prior?.restricted
   if (!restrict) return riskUpdate(s, t, a, g, env)
-  ensure(canReadDetails(env), 'ACCESS_DENIED', '受限问题需要个人凭据和风险复核权限')
+  ensure(canReadDetails(env), 'ACCESS_DENIED', 'Restricted issues require personal credentials and risk review access.')
   if (prior) s.issues[a.risk_id] = riskView(prior, env, ledger)
   const result = riskUpdate(s, t, a, g, env)
   const r = s.issues[result.risk_id]
@@ -161,7 +161,7 @@ export function submitRisk(s, t, a, g, env, ledger) {
     title: protectedLabel,
     scope: 'restricted',
     owner: 'restricted',
-    next: '需有权人员复核',
+    next: 'An authorized reviewer is required.',
     environment: 'restricted',
   })
   for (const item of r.timeline) {

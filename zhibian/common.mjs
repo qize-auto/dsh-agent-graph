@@ -39,7 +39,7 @@ export function required(s, name, limit = 8192) {
   ensure(
     typeof s === 'string' && s.trim() && s.length <= limit && !s.includes('\0'),
     'INVALID_INPUT',
-    '请提供有效的 ' + name
+    'Provide a valid ' + name
   )
   return s.trim()
 }
@@ -48,7 +48,7 @@ export function inside(root, file) {
   return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel))
 }
 export function canonicalPath(p) {
-  let a = path.resolve(required(p, '路径'))
+  let a = path.resolve(required(p, 'path'))
   const rest = []
   for (;;) {
     try {
@@ -62,7 +62,7 @@ export function canonicalPath(p) {
   }
 }
 export function projectPath(p) {
-  const raw = required(p, '相对路径', 2048)
+  const raw = required(p, 'relative path', 2048)
   const rel = raw.replaceAll('\\', '/').replace(/^\.\//, '')
   ensure(
     !path.posix.isAbsolute(rel) &&
@@ -78,19 +78,19 @@ export function projectPath(p) {
             /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s)
         ),
     'INVALID_PATH',
-    '只允许工程内的规范相对路径'
+    'Use a normalized relative path inside the project.'
   )
   return rel
 }
 export function fileAt(root, p) {
   const rel = projectPath(p)
   const abs = path.resolve(root, rel)
-  ensure(inside(root, abs) && abs !== root, 'INVALID_PATH', '路径超出项目范围')
+  ensure(inside(root, abs) && abs !== root, 'INVALID_PATH', 'The path is outside the project.')
   let a = root
   for (const segment of rel.split('/')) {
     a = path.join(a, segment)
     try {
-      ensure(!fs.lstatSync(a).isSymbolicLink(), 'OUT_OF_SCOPE', '不跟随目录链接或符号链接')
+      ensure(!fs.lstatSync(a).isSymbolicLink(), 'OUT_OF_SCOPE', 'Directory links and symbolic links are not followed.')
     } catch (e) {
       if (e.code === 'ENOENT') break
       throw e
@@ -166,7 +166,7 @@ export function page(data, offset = 0, limit = 40) {
   ensure(
     Number.isSafeInteger(offset) && offset >= 0 && Number.isSafeInteger(limit) && limit > 0 && limit <= 500,
     'INVALID_INPUT',
-    '分页范围无效'
+    'Invalid page range.'
   )
   const items = data.slice(offset, offset + limit)
   const more = offset + items.length < data.length

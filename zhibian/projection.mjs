@@ -33,19 +33,19 @@ export function encodeFrame(prev, raw, seq) {
 function applyDelta(state, delta) {
   for (const operation of delta) {
     const [path, value, action] = operation
-    ensure(Array.isArray(path) && path.length && path.length <= 50, 'INTEGRITY', '事件变动路径无效')
+    ensure(Array.isArray(path) && path.length && path.length <= 50, 'INTEGRITY', 'Invalid event path.')
     let parent = state
     for (const key of path.slice(0, -1)) {
-      ensure(object(parent) && Object.hasOwn(parent, key), 'INTEGRITY', '前一版状态缺失')
+      ensure(object(parent) && Object.hasOwn(parent, key), 'INTEGRITY', 'Missing previous state.')
       parent = parent[key]
     }
     const key = path.at(-1)
-    ensure(object(parent), 'INTEGRITY', '状态类型不匹配')
+    ensure(object(parent), 'INTEGRITY', 'State type mismatch.')
     if (action === 'append') {
       ensure(
         Object.hasOwn(parent, key) && Array.isArray(parent[key]) && Array.isArray(value),
         'INTEGRITY',
-        '列表位置无效'
+        'Invalid list position.'
       )
       parent[key] = parent[key].concat(value)
     } else if (operation.length === 1) delete parent[key]
@@ -67,25 +67,25 @@ export function rebuildProjection(ledger) {
         e.previous === head &&
         digest(row.body) === row.hash,
       'INTEGRITY',
-      '事件序列无法连续验证',
+      'The event sequence cannot be verified continuously.',
       { seq }
     )
     head = row.hash
     if (!e.projection_ref) {
-      ensure(!state, 'INTEGRITY', '状态帧缺失', { seq })
+      ensure(!state, 'INTEGRITY', 'Missing state frame.', { seq })
       continue
     }
     const payload = ledger.get(e.projection_ref)
     const frame = JSON.parse(inflateRawSync(payload, { maxOutputLength: 512 * 1024 * 1024 }))
-    ensure(frame.version === 1 && frame.seq === seq, 'INTEGRITY', '帧版本或顺序错误', { seq })
+    ensure(frame.version === 1 && frame.seq === seq, 'INTEGRITY', 'Invalid frame version or sequence.', { seq })
     if (frame.full) state = frame.full
     else {
-      ensure(state && frame.previous === digest(raw), 'INTEGRITY', '差量缺少对应前一版', { seq })
+      ensure(state && frame.previous === digest(raw), 'INTEGRITY', 'Missing previous version for this delta.', { seq })
       applyDelta(state, frame.delta)
     }
     raw = canonical(state)
-    ensure(state.seq === seq && digest(raw) === e.state_digest, 'INTEGRITY', '重建结果与原始提交不符', { seq })
+    ensure(state.seq === seq && digest(raw) === e.state_digest, 'INTEGRITY', 'Reconstructed state differs from the original commit.', { seq })
   }
-  ensure(state?.project_id && seq === state.seq, 'INTEGRITY', '旧库没有足够的状态帧，请使用完整备份')
+  ensure(state?.project_id && seq === state.seq, 'INTEGRITY', 'The old store lacks the required frames. Use a complete backup.')
   return { state, head, raw }
 }

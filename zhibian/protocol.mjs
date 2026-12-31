@@ -11,7 +11,7 @@ const action = (...values) => z.enum(values).optional()
 const resource = { project_key: value, project_id: key.optional(), task_id: key.optional() }
 const page = { offset: count.optional(), limit: count.min(1).max(500).optional(), view: value }
 const mutation = {
-  op_id: key.describe('写操作必填。由调用者生成且重试保持不变，建议 UUID。').optional(),
+  op_id: key.describe('Required for writes. Generate a unique ID, preferably a UUID, and reuse it for identical retries.').optional(),
   reason: value,
   basis: value,
   task_rev: count.optional(),
@@ -76,18 +76,18 @@ function tool(name, description, fields = {}, readOnly = false) {
 }
 tool(
   'open',
-  '首先检查当前已授权工程，返回身份、覆盖和 13 章全景。大型工程可先用 identity 核实目录。默认 inspect。明确需要留存时用 enroll 和 op_id 在工程外登记。',
+  'Inspect the authorized project, its coverage and 13 project topics. Use identity for a quick root check. Use enroll with an op_id only when external retention is authorized.',
   { mode: action('identity', 'inspect', 'enroll') }
 )
 tool(
   'resume',
-  '新 Agent 首先读取当前任务。核对有效指令、未结影响、待查结果、版本和下一步。多个任务时请指定 task_id。',
+  'Resume registered work. Check current instructions, open checks, versions and next steps. Select a task_id if multiple tasks exist.',
   {},
   true
 )
 tool(
   'read',
-  '按节取回清单、原文或待办。file 需 path。后续页传入上一页的 view 与 next 作为 offset。',
+  'Read a section, source file or pending check. Supply path for file. Reuse the previous view and pass next as offset.',
   {
     ...page,
     path: value,
@@ -141,13 +141,13 @@ tool(
 )
 tool(
   'locate',
-  '按症状、路由、文件或符号定位候选位置。通过 read 查看上下文。',
+  'Find candidate files by symptom, route, path or symbol. Use read for context.',
   { ...page, query: string.max(300) },
   true
 )
 tool(
   'impact',
-  '以相对路径为起点，查多层下游消费者、上游依赖、测试与覆盖缺口。可指定单一起点的导出 symbol，或用 target 指定要解释的终点。focus=true 或 priority=true 返回去噪后的高置信焦点清单 focused；compact=true 省略冗长原始 downstream 列表以大幅节省上下文。',
+  'Trace consumers, dependencies, tests and gaps from relative paths. Specify symbol for one export or target for a path explanation. Set focus or priority for ranked matches and compact to omit the full downstream list.',
   {
     paths: list.min(1),
     symbol: value,
@@ -159,14 +159,14 @@ tool(
   },
   true
 )
-tool('plan', 'draft 推演影响。save 绑定任务与原因，记录预期范围，计划本身不抵消待办。', {
+tool('plan', 'Preview impact with draft or save the expected scope and reason for a task. A plan leaves verification obligations open.', {
   action: action('draft', 'save'),
   priority: z.boolean().optional(),
   paths: list.min(1),
   symbol: value,
   ...page,
 })
-tool('changes', '比较现场与已登记、首次或任务基线。record 持久化本轮差异，追加义务并重新打开过期复核。isolate_git_drift=true 可自动分离任务外历史 Git 提交漂移；sync_git_commit=true 在工作区字节未变且仅将已登记内容提交至 HEAD/index 时避免无意义重开已验义务。', {
+tool('changes', 'Compare against a recorded, initial or task baseline. Record changes and reopen stale checks. Use isolate_git_drift for unrelated commits and sync_git_commit only when the recorded bytes match the commit and index.', {
   action: action('diff', 'record', 'replay'),
   batch_size: count.min(1).max(500).optional(),
   full: z.boolean().optional(),
@@ -178,13 +178,13 @@ tool('changes', '比较现场与已登记、首次或任务基线。record 持�
 })
 tool(
   'omissions',
-  '查计划遗漏、未触及范围、重新打开的义务以及无法判明的对象。支持 compact=true 输出精简摘要。',
+  'Check for unplanned edits, untouched paths, reopened checks and unknowns. Use compact for a summary.',
   { ...page, compact: z.boolean().optional() },
   true
 )
 tool(
   'task',
-  'create 新建带目标、验收条件和范围的任务。后续变动传 project_id、task_id、task_rev、lease_epoch、op_id。complete 还需当前 gate 的 basis。',
+  'Create a task with a goal, scope and criteria. Supply project_id, task_id, task_rev, lease_epoch and op_id for updates. Completion also requires the current gate basis.',
   {
     action: action(
       'list',
@@ -221,18 +221,18 @@ tool(
     active_only: z.boolean().optional(),
   }
 )
-tool('claim', '按版本领取、续租、释放或扩展资源。旧代次失效。', {
+tool('claim', 'Acquire, renew, release or extend a lease against the current revision. Earlier epochs expire.', {
   action: action('list', 'acquire', 'renew', 'release', 'extend', 'takeover', 'reopen'),
   next: value,
   ack: paths,
   paths,
 })
-tool('checkpoint', '按原因保存授权普通文件和 Git 三层内容到外置库。检查 excluded、gaps 与清单。', {
+tool('checkpoint', 'Save authorized files and Git layers to external storage with a reason. Check exclusions, gaps and the manifest.', {
   reason: string,
 })
 tool(
   'evidence',
-  '核对依据。pass 传 paths、detail 和当前 basis，多对象逐项给 details。@task 表示验收条件，requirement 填原文。撤销和失败会重开。',
+  'Record evidence with paths, detail and current basis. Supply details per path for multiple objects. Use @task with the exact criterion as requirement. Failures and revocations reopen checks.',
   {
     action: action('list', 'pass', 'fail', 'note', 'revoke', 'start', 'finish', 'reissue'),
     job_id: key.optional(),
@@ -258,13 +258,13 @@ tool(
 )
 tool(
   'gate',
-  '按当前快照检查整体收敛，返回未结原因及 basis_id。只读，结果受 scope 限制。支持 compact=true 输出精简摘要。',
+  'Read the decision for the current snapshot, outstanding reasons and basis_id. Results are scoped. Set compact for a summary.',
   { ...page, compact: z.boolean().optional() },
   true
 )
 tool(
   'handoff',
-  'offer 指定 to、next 并保存检查点。接收人 resume 后将实际已读的 must_read 标识传给 ack，basis 传 impact_state.basis_id。',
+  'Offer a task with to and next. The recipient must resume, acknowledge the must_read items actually read and provide impact_state.basis_id as basis.',
   {
     action: z.enum(['offer', 'accept', 'withdraw', 'check']),
     packet: z.record(z.string(), z.unknown()).optional(),
@@ -276,7 +276,7 @@ tool(
 )
 tool(
   'history',
-  '按操作号 lookup_op、任务、功能或事件序号 after 追查回执。重试前先核对原操作。',
+  'Find receipts by lookup_op, task, feature or events after a sequence number. Verify uncertain operations before retrying.',
   {
     action: action('list', 'operation', 'legacy'),
     section: action('nodes', 'edges', 'events', 'evidence', 'errors', 'locks'),
@@ -289,7 +289,7 @@ tool(
 )
 tool(
   'recover',
-  '默认 preview 校验清单。restore 需 manifest 与启动时预设的全新隔离目录，按 working、index、head 分层。',
+  'Preview a recovery manifest. Restore requires the manifest and a new isolated directory configured at launch. Select working, index or head.',
   {
     action: action('preview', 'restore', 'reconcile'),
     lookup_op: key.optional(),
@@ -299,7 +299,7 @@ tool(
     ...page,
   }
 )
-tool('audit', '核对本地事件链和原件或追溯变更历史。', {
+tool('audit', 'Verify local history and stored objects or trace changes.', {
   action: action(
     'lookup',
     'trace',
@@ -325,7 +325,7 @@ tool('audit', '核对本地事件链和原件或追溯变更历史。', {
 })
 tool(
   'risk',
-  '记录和复查功能问题或漏洞。需 task_id、basis。按 scope、environment、版本绑定证据。处置后仍需 retest。',
+  'Record and review issues by task_id and basis. Bind evidence to scope, environment and revision. Retest after treatment.',
   {
     action: action('list', 'record', 'assess', 'treat', 'retest', 'reopen'),
     risk_id: key.optional(),
@@ -346,13 +346,13 @@ tool(
     ...page,
   }
 )
-tool('seal', '检查保留回执能力。独立保留未配置时拒绝 request。', {
+tool('seal', 'Check retention receipts. Requests require an independent retention policy.', {
   action: action('status', 'verify', 'request'),
   seal_id: key.optional(),
   checkpoint_id: key.optional(),
 })
 
-tool('source', '登记、查看和失效项目知识的原始来源。来源变化会重开引用它的知识声明。', {
+tool('source', 'Register, inspect and invalidate knowledge sources. Source changes reopen dependent claims.', {
   action: action('list', 'register', 'read', 'invalidate'),
   source_id: key.optional(),
   path: value,
@@ -360,7 +360,7 @@ tool('source', '登记、查看和失效项目知识的原始来源。来源变�
   scope: value,
   batch_size: count.min(1).max(500).optional(),
 })
-tool('knowledge', '管理带来源、版本和状态的项目知识声明与知识页。', {
+tool('knowledge', 'Manage versioned project claims and pages with their provenance and review status.', {
   action: action('list', 'claims', 'read', 'causality', 'compile', 'propose', 'commit', 'correct', 'review_request', 'review', 'combine', 'replay'),
   page_id: key.optional(),
   candidate_id: key.optional(),
@@ -384,12 +384,12 @@ tool('knowledge', '管理带来源、版本和状态的项目知识声明与知�
   code_candidate_ids: paths,
   ...page,
 })
-tool('knowledge_lint', '检查项目知识的断源、过期、冲突、断链和孤立页面。', {
+tool('knowledge_lint', 'Find stale or missing sources, conflicting claims, broken links and orphan pages.', {
   action: action('run', 'list', 'release'),
   ...page,
 }, true)
 
-tool('team', '协调者创建团队、管理成员。revoke 使对应租约和待交接失效。', {
+tool('team', 'Create teams and manage members. Revocation invalidates relevant leases and handoffs.', {
   action: action('list', 'create', 'add', 'revoke'),
   team_id: key.optional(),
   team_rev: count.optional(),
@@ -400,7 +400,7 @@ tool('team', '协调者创建团队、管理成员。revoke 使对应租约和�
 })
 tool(
   'assign',
-  '预演、创建、改派分工。指定 paths 或 resources、assignee、team_id、reason、reviewers 和 domains。领取前要 claim acquire。',
+  'Preview, create or reassign work. Supply paths or resources, assignee, team_id, reason, reviewers and domains. Acquire a lease before editing.',
   {
     action: action('list', 'preview', 'create', 'update'),
     goal: value,
@@ -421,7 +421,7 @@ tool(
 )
 tool(
   'review',
-  '独立互查。request 需 reviewer 和 domain。批准或退回须绑定 review_id、review_basis 和 detail。原审核者逐条处置争议。',
+  'Request independent review by reviewer and domain. Bind decisions to review_id, review_basis and detail. The original reviewer resolves disputes.',
   {
     action: action(
       'list',
@@ -453,7 +453,7 @@ tool(
 )
 tool(
   'change',
-  'prepare 登记明确范围和效果键。stage 提交完整文本候选，null 表示删除。apply 仅输出外置新副本。效果不明时只可 reconcile。',
+  'Prepare scope and an effect key. Stage complete text or null for deletion. Apply only to a new isolated copy. Reconcile uncertain results.',
   {
     action: action('list', 'prepare', 'stage', 'apply', 'cancel', 'reconcile'),
     ...feature,
@@ -470,7 +470,7 @@ tool(
 )
 tool(
   'integrate',
-  '将不同工作单的候选按同一基线实际组合，重建影响与 JSON 契约。preview 返回组合编号，record 保存结果和冲突通知。',
+  'Combine candidates against one baseline and recalculate impact and JSON contracts. Preview returns a combination ID. Record saves results and conflict notices.',
   {
     action: action('preview', 'record', 'assemble'),
     review_basis: value,
@@ -492,19 +492,19 @@ export const LITE_TOOLS = new Set([
   'gate',
 ])
 export function tools(profile = 'full') {
-  ensure(['lite', 'full'].includes(profile), 'INVALID_INPUT', 'profile 仅支持 lite 或 full')
+  ensure(['lite', 'full'].includes(profile), 'INVALID_INPUT', 'Choose lite or full for the tool profile.')
   const list = [...catalog.values()]
   return profile === 'lite' ? list.filter((x) => LITE_TOOLS.has(x.name)) : list
 }
 export async function invoke(api, name, input) {
   const short = name.replace(/^zhibian_/, '')
   const entry = catalog.get(short)
-  ensure(entry, 'UNKNOWN_TOOL', '未知工具')
+  ensure(entry, 'UNKNOWN_TOOL', 'Unknown tool')
   const result = entry.schema.safeParse(input)
   ensure(
     result.success,
     'INVALID_INPUT',
-    '请核对工具参数',
+    'Check the tool arguments.',
     result.error?.issues.map((x) => ({ path: x.path, code: x.code }))
   )
   return api.call(short, result.data)
@@ -513,17 +513,17 @@ export function failure(error) {
   if (error instanceof Problem)
     return { error: { code: error.code, message: error.message, detail: error.detail } }
   const reason = {
-    ENOENT: '路径或依赖不存在',
-    EACCES: '没有访问权限',
-    EPERM: '操作系统拒绝访问',
-    ENOSPC: '存储空间不足',
-    EEXIST: '目标已存在',
-    ERR_SQLITE_ERROR: '存储繁忙或完整性异常，请核验历史回执',
+    ENOENT: 'A path or dependency is missing.',
+    EACCES: 'Permission denied.',
+    EPERM: 'The operating system denied access.',
+    ENOSPC: 'Insufficient storage space.',
+    EEXIST: 'The destination already exists.',
+    ERR_SQLITE_ERROR: 'Storage is busy or inconsistent. Check the operation history.',
   }[error.code]
   return {
     error: {
       code: reason ? error.code : 'INTERNAL_ERROR',
-      message: reason || '请求未能完成，请检查配置或查询操作回执',
+      message: reason || 'The request failed. Check the configuration and operation receipt.',
     },
   }
 }

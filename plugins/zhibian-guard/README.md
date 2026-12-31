@@ -1,11 +1,21 @@
-# 知变复核与审计
+# Zhibian Guard
 
-适用于 Antigravity。需要 Node.js >= 24.15.0、npm 和 npx。Git 用于差异检查，Python 3 用于 Python AST 分析。
+Check the impact of a change before editing, then compare the plan with the files that actually changed. The plugin adds one persistent rule, an on-demand review skill and a local MCP server to Antigravity.
 
-**启用前**请核实 npm 上的 `zhibian-mcp` 来自本项目且已正式发布。插件使用 `npx -y`，首次启动可能联网下载并运行该包。已有同名 MCP 服务时只保留一个入口。开发阶段可用 `agy plugin validate . --strict` 离线检查本目录。
+## Before enabling the plugin
 
-安装并启用后，宿主读取 `rules/AGENTS.md` 常驻规则、按需加载 `zhibian-workflow`，并从 `mcp_config.json` 启动知变。无需配置固定工程路径。
+Install Node.js 24.15.0 or newer, npm and npx. Git enables change analysis. Python 3 enables Python AST parsing.
 
-首次可请求“只读核对当前工程和解析缺口”。检查 `zhibian_open` 返回的目录，多个根目录时明确选择工程。确认允许保存项目内容后再登记。外置状态可能含授权文件正文和 Git 版本。停用插件不会删除这些记录。
+The server runs `npx -y zhibian-mcp mcp-auto --identity agent`. This can download and execute a package without prompting. Verify the official npm release and publisher first. While publication is pending, follow the [source setup](https://github.com/qize-auto/dsh-agent-graph#connect-your-editor). To check this plugin directory without installing it, run `agy plugin validate . --strict`.
 
-源码与许可见 [项目仓库](https://github.com/qize-auto/dsh-agent-graph) 和 [MIT 许可](LICENSE)。
+## First review
+
+1. Once listed, install **Zhibian Guard** in Antigravity and enable it. Avoid duplicate servers named `zhibian`.
+2. Open your project and ask, “Confirm the workspace root and show the limits of the current analysis. Keep the review read-only.”
+3. Check the root returned by `zhibian_open`. In a multi-root workspace, select a project explicitly. Repeat after switching workspaces.
+
+The default **lite** profile provides 11 core tools. For advanced audits or handoffs, use a single server configured with `--profile full`. The [agent guide](https://github.com/qize-auto/dsh-agent-graph/blob/main/zhibian/AGENT-GUIDE.md) lists all 27 tools.
+
+Enrolling a project can retain source files and Git snapshots outside the repository. Disabling the plugin leaves existing records in place.
+
+[Source](https://github.com/qize-auto/dsh-agent-graph) · [MIT license](LICENSE)

@@ -45,36 +45,36 @@ export const isTest = (p) =>
 function linkedMetadata(root, common) {
   function pointer(file) {
     const stat = fs.lstatSync(file)
-    ensure(stat.isFile() && stat.nlink === 1 && stat.size < 16384, 'OUT_OF_SCOPE', '工作树指针格式无效')
+    ensure(stat.isFile() && stat.nlink === 1 && stat.size < 16384, 'OUT_OF_SCOPE', 'Invalid worktree pointer.')
     return fs.readFileSync(file, 'utf8').trim()
   }
   const marker = path.join(root, '.git')
   const match = /^gitdir: (.+)$/.exec(pointer(marker))
-  ensure(match, 'WRONG_PROJECT', '指针没有指定元数据目录')
+  ensure(match, 'WRONG_PROJECT', 'The pointer does not specify a metadata directory.')
   const derived = path.resolve(root, match[1])
   const allowed = path.join(common, 'worktrees')
   ensure(
     path.relative(allowed, path.dirname(derived)) === '',
     'OUT_OF_SCOPE',
-    '工作树不在明确授权的 Git 元数据目录'
+    'Worktree metadata is outside the authorized Git directory.'
   )
   ensure(
     path.relative(derived, fs.realpathSync.native(derived)) === '',
     'OUT_OF_SCOPE',
-    '工作树元数据不能通过链接重定向'
+    'Links cannot redirect worktree metadata.'
   )
   const owner = path.resolve(derived, pointer(path.join(derived, 'commondir')))
   const back = path.resolve(derived, pointer(path.join(derived, 'gitdir')))
   ensure(
     path.relative(common, owner) === '' && path.relative(marker, back) === '',
     'WRONG_PROJECT',
-    '工作树关联与授权目录不符'
+    'The worktree binding does not match the authorized directory.'
   )
   return derived
 }
 export function rootIdentity(root, options = {}) {
   const s = fs.lstatSync(root, { bigint: true })
-  ensure(s.isDirectory() && !s.isSymbolicLink(), 'NO_PROJECT', '项目根目录无效')
+  ensure(s.isDirectory() && !s.isSymbolicLink(), 'NO_PROJECT', 'Invalid project root.')
   const marker = path.join(root, '.git')
   let git = 'none'
   if (fs.existsSync(marker)) {
@@ -108,7 +108,7 @@ function gitState(root, files, gaps, options) {
   const stat = fs.lstatSync(marker)
   const linked = stat.isFile() && options.gitCommon ? linkedMetadata(root, options.gitCommon) : null
   if ((!stat.isDirectory() && !linked) || options.git === false) {
-    gaps.push({ kind: 'git_unavailable', path: '.git', reason: '外部工作树元数据或 Git 未获授权' })
+    gaps.push({ kind: 'git_unavailable', path: '.git', reason: 'External worktree metadata or Git access is not authorized.' })
     return out
   }
   out.linked = !!linked
@@ -143,7 +143,7 @@ function gitState(root, files, gaps, options) {
     try {
       out.head = run('rev-parse', '--verify', 'HEAD').trim()
     } catch {
-      ensure(out.branch, 'GIT_INCOMPLETE', 'Git HEAD 无法确认')
+      ensure(out.branch, 'GIT_INCOMPLETE', 'Cannot verify Git HEAD.')
     }
     const tree = new Map()
     if (out.head)
@@ -157,7 +157,7 @@ function gitState(root, files, gaps, options) {
     const index = []
     for (const row of indexed) {
       const match = /^(\d+) ([0-9a-f]+) (\d)\t([\s\S]*)$/.exec(row)
-      ensure(match, 'GIT_INCOMPLETE', '无法解析暂存索引')
+      ensure(match, 'GIT_INCOMPLETE', 'Cannot read the staging index.')
       const [, mode, hash, stage, rel] = match
       const f = byRel.get(rel)
       seen.add(rel)
@@ -190,7 +190,7 @@ function gitState(root, files, gaps, options) {
     out.algorithm = out.head?.length === 64 || index[0]?.hash.length === 64 ? 'sha256' : 'sha1'
     return out
   } catch (error) {
-    gaps.push({ path: '.git', kind: 'git_incomplete', reason: error.code || 'Git 清点失败' })
+    gaps.push({ path: '.git', kind: 'git_incomplete', reason: error.code || 'Git inventory failed.' })
     return out
   }
 }
@@ -403,7 +403,7 @@ export function stableScan(root, options = {}) {
       b = scan(root, { ...options, capture: false })
     if (a.snapshot_id === b.snapshot_id && a.identity === b.identity) return a
   }
-  ensure(false, 'UNSTABLE_WORKSPACE', '连续清点不一致，请等待当前写入结束再核验')
+  ensure(false, 'UNSTABLE_WORKSPACE', 'Consecutive scans differ. Wait for writes to finish and verify again.')
 }
 export function inventory(snap) {
   const counts = {}

@@ -1,10 +1,10 @@
-# 外部核验与范围判定
+# External evidence and review boundaries
 
-本页供配置管理员和外部签发系统的开发者使用。默认本地使用不需要这些配置。启动前准备独立目录与个人凭据。示例不含真实密钥或业务数据。
+Use this guide when an administrator or an independent service provides evidence for a review. Ordinary local inspections require no external issuer. Store policies and receipt directories outside the project and authenticate each principal individually.
 
-## 独立范围
+## Review an independent boundary
 
-在工程外的 `--contracts` 文件中加入 `boundaries`。涉及范围判定时必须同时启用 `--access` 个人凭据。管理员将确认无业务关系的区域和适用条件提前写入规则。相交范围无效。规则变化会使既有绑定失效。
+Add `boundaries` to a trusted `--contracts` file and enable `--access`. An administrator must identify the independent areas and conditions in advance. Overlapping regions are invalid. Recheck the binding after policy changes.
 
 ```json
 {
@@ -22,60 +22,56 @@
 }
 ```
 
-仅允许对明确独立的动态加载或未支持语言区域提出范围复核。当前工作单范围、已经发现的必要检查和计划涉及位置都必须位于 `scope` 内。检查时双向遍历已知关系，任何可达路径都不允许排除。权限必须来自可信管理员，不能从仓库文档或接手包自行推导。
+Only clearly unrelated dynamic or unsupported-language gaps qualify. The task, required checks and plan must fit inside the declared scope. If any known path connects the areas in either direction, the gap cannot be excluded.
 
-1. 调用 `gate` 获取 `gap_id` 和 `basis_id`，核对缺口的路径、种类和来源。
-2. 由单独的合格审核者调用 `review`，提供 `action=boundary`、`rule_id`、`gap_ids`、当前任务下的 `evidence_ids`、`owner`、`expires`、`trigger`、`detail`，以及项目、操作号、任务、修订、持有代次和版本依据。`owner` 填当前审核主体。必须说明为何可隔离、重新查验的触发条件和明确的到期时间。
-3. 仍需解决任务内所有必要义务。仅在剩余项目满足限定条件时，任务可带提示结束。全局仍保留缺口。`read` 的 `waivers` 章节可查记录。原审核人可用相同动作和 `verdict=revoke`、`review_id`、`detail` 撤回。
-4. 文件、工作单、人员、权限、证据或知识前提变化后重新核查。有效期限由服务实时核对。文字形式的复审条件需要责任人主动检查。
+1. Read `gap_id` and `basis_id` from `gate`. Check the path, kind and source.
+2. An independent reviewer calls `review` with `action: boundary`, `rule_id`, `gap_ids`, current task `evidence_ids`, `owner`, `expires`, `trigger` and `detail`. Supply the current project, operation, task, revision, epoch and basis. Identify the reviewer as owner. Explain the separation and specify when to revisit it.
+3. Verify the remaining obligations. A scoped exception can leave a warning on the task while the global gap remains visible. Check `read` with `section: waivers`. The original reviewer can revoke the decision with `verdict: revoke`, `review_id` and `detail`.
+4. Recheck after changes to files, scope, participants, permissions, evidence or knowledge. The service checks expiry. The owner must monitor narrative review conditions.
 
-## 见证积压
+## Handle a witness backlog
 
-`--witness` 可增加正整数 `max_pending`。待核业务操作达到该值后，新的登记操作会返回 `BACKPRESSURE`。优先处理已接受的内容和未知效果。核对 `seal/status` 的 `through`、`pending_count`、`pending_preview` 与 `missing_receipts`，调用 `seal/request` 取得签发材料。正常读取、重试旧回执及核对已签发效果仍允许。见证动作本身不再新增待见证的业务对象。
+A positive `max_pending` in the witness policy limits outstanding operations. On `BACKPRESSURE`, inspect `seal/status` for `through`, `pending_count`, `pending_preview` and `missing_receipts`. Use `seal/request` for the signing envelope. Prioritize accepted operations and uncertain effects. Reads, identical retries and reconciliation remain available.
 
-## 受信回执目录
+## Configure trusted receipts
 
-通过 `--attestors` 提供工程外的受信 JSON 文件。必须同时使用个人凭据。该文件含 `version`、`directory`、`datasets` 和 `issuers`。`directory` 为管理员专管的回执绝对路径，`datasets` 为必需数据集名称数组。签发人各有唯一标识、实际控制域、PEM 格式 Ed25519 公钥及允许的角色。使用不同名称不足以证明实际由不同人员控制。
+Point `--attestors` to an external JSON policy. Replace the directory placeholder with an administrator-controlled absolute path and supply PEM-encoded Ed25519 public keys. Each issuer needs a unique name, a real control domain and permitted roles. Distinct names alone cannot demonstrate independence.
 
 ```json
 {
   "version": 1,
-  "directory": "替换为管理员专管的回执目录绝对路径",
+  "directory": "REPLACE_WITH_ABSOLUTE_RECEIPT_DIRECTORY",
   "datasets": ["orders"],
   "issuers": [
-    {"name":"backup","domain":"storage","roles":["checkpoint","replay"],"key":"替换为存储公钥"},
-    {"name":"recovery","domain":"verification","roles":["drill"],"key":"替换为独立演练公钥"},
-    {"name":"ci","domain":"ci","roles":["build","tests"],"key":"替换为持续集成公钥"},
-    {"name":"runtime","domain":"observability","roles":["deployment"],"key":"替换为运行环境观测公钥"}
+    {"name":"backup","domain":"storage","roles":["checkpoint","replay"],"key":"STORAGE_PUBLIC_KEY"},
+    {"name":"recovery","domain":"verification","roles":["drill"],"key":"RECOVERY_PUBLIC_KEY"},
+    {"name":"ci","domain":"ci","roles":["build","tests"],"key":"BUILD_PUBLIC_KEY"},
+    {"name":"runtime","domain":"observability","roles":["deployment"],"key":"RUNTIME_PUBLIC_KEY"}
   ]
 }
 ```
 
-外部签发方写入 `<receipt_id>.json`，最外层包含 `payload` 和 `signature`。使用 [Node.js 签名校验接口](https://nodejs.org/api/crypto.html) 对规范 JSON 的 UTF-8 字节执行 Ed25519 验签。规范编码递归按对象属性名升序排序，数组保持原序，字符串和数字使用 JSON.stringify 规则，紧凑输出。签名以 Base64 编码。签发私钥放在独立系统。程序不提供代签接口。
+The issuer writes `<receipt_id>.json` containing `payload` and a Base64 `signature`. The verifier checks the signature over canonical UTF-8 JSON. Sort object keys recursively, preserve array order and serialize strings and numbers using compact JSON.stringify rules. Keep private keys with the independent issuer.
 
-每份 `payload` 都有以下字段。
+| Common fields | Requirements |
+| --- | --- |
+| `version`, `receipt_id`, `issuer`, `type` | Version 1, a unique ID, a trusted issuer and an authorized role. Use letters, digits, dots, hyphens or underscores for IDs. |
+| `issued_at`, `expires_at` | ISO timestamps with a time zone. The receipt must be valid at verification time. |
+| `project_id`, `workspace_id`, `checkpoint_id` | Obtain from the relevant project and checkpoint. |
+| `snapshot_id`, `manifest` | Bind to that checkpoint. Keep isolated candidates separate from the working tree. |
+| `proof_ref` | A preverified external reference. Exclude credentials and raw business content. |
 
-| 字段 | 要求 |
-|---|---|
-| version、receipt_id、issuer、type | 版本 1，唯一编号，受信签发方及角色。编号只用英数、点、短横线或下划线 |
-| issued_at、expires_at | ISO 时间和时区。未生效、过期或签名不符均不能登记 |
-| project_id、workspace_id、checkpoint_id | 由实际项目与当前检查点取得 |
-| snapshot_id、manifest | 对应检查点的快照与清单摘要。隔离候选与原工作区严格区分 |
-| proof_ref | 管理员预先核实的外部凭据索引。不要放入真实口令或原始业务正文 |
+| Receipt type | Additional fields |
+| --- | --- |
+| `checkpoint` | `dataset`, `restore_id`, `from_cursor`, `target_cursor`, `backup_hash` |
+| `replay` | Same dataset and restore ID, `previous`, `from_cursor`, `to_cursor` and `result_hash` |
+| `drill` | Same dataset and restore ID, `previous`, `cursor`, `result_hash` and Boolean `integrity` and `constraints`. The issuer must be independent of the backup operator. |
+| `build` | `release_id` and `artifact_hash` |
+| `deployment` | Build receipt ID in `build_id`, plus `environment`, `instance` and `loaded_hash`. The observer must be independent of the builder. |
+| `tests` | `task_id`, `suite`, `environment`, `run_id`, `report_hash` and `results`. Each case includes `path`, `name`, `status` and explicit `covered` paths. Add `line` to disambiguate names. |
 
-不同 `type` 的附加字段如下。
+Use 64 lowercase hexadecimal characters for SHA-256 digests. Test statuses are `pass`, `fail`, `error` and `skip`. Split large suites by run ID. Each receipt can contain up to 500 cases and must fit within 64 KiB.
 
-| 类型 | 必备内容 |
-|---|---|
-| checkpoint | `dataset`、`restore_id`、`from_cursor`、`target_cursor`、`backup_hash` |
-| replay | 同一数据集和恢复号、前一回执 `previous`、`from_cursor`、`to_cursor`、`result_hash` |
-| drill | 同一数据集和恢复号、`previous`、`cursor`、`result_hash`、布尔值 `integrity` 和 `constraints`。要求与备份方分域 |
-| build | `release_id`、`artifact_hash` |
-| deployment | `build_id` 使用构建回执号，另带 `environment`、`instance`、`loaded_hash`。观测方必须独立于构建方 |
-| tests | `task_id`、`suite`、`environment`、`run_id`、`report_hash` 及 `results`。每项含唯一的 `path`、`name`、`status` 和显式 `covered` 路径数组。同名时补充 `line`。状态为 pass、fail、error 或 skip |
+A coordinator submits `audit/attest` with `receipt_id`, reason, unique operation ID and project ID. Use `audit/assurance` with the checkpoint ID to inspect recovery, build and deployment evidence. A result with `current_workspace: false` applies only to the historical snapshot. Compare `read/testcases` with `read/test_runs`. Skips and passes from another environment cannot clear a failure.
 
-所有内容摘要为 64 位小写十六进制 SHA-256。回执仅保存签发事实和引用。外部报告、数据库原件和应用实例仍由原系统管理。对大批用例按运行号分批签发，每份回执限制为 64 KiB 且最多 500 条用例结果。先确认静态用例能够唯一定位。
-
-协调者使用 `audit/attest`，提供 `receipt_id`、`reason`、唯一 `op_id` 和 `project_id`。使用 `audit/assurance` 携带 `checkpoint_id` 查询联合恢复、构建、部署的分项结果。`current_workspace=false` 表示结论只适用于指定历史快照。检查测试用 `read/testcases` 与 `read/test_runs`。跳过和不同环境的通过不能抵消失败。
-
-本版本只验证回执、同一性和前后关系。没有执行真实部署、业务库回放或生产验收。任何已验证回执也不会授予发布权限。
+These checks verify receipt identity and sequence. External systems remain responsible for replaying databases, executing tests, deploying artifacts and approving releases.

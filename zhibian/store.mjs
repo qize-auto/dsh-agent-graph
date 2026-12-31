@@ -58,22 +58,22 @@ export function writableVersion(version) {
 }
 export class Ledger {
   constructor(state, create = false, readonly = false, ignoreHead = false) {
-    ensure(!ignoreHead || (readonly && !create), 'ACCESS_DENIED', '只允许离线读取受损视图')
+    ensure(!ignoreHead || (readonly && !create), 'ACCESS_DENIED', 'Damaged views support offline reads only.')
     const file = path.join(state, 'zhibian.sqlite')
     const exists = fs.existsSync(file)
-    ensure(exists || create, 'NOT_ENROLLED', '尚未登记项目，请先核对范围再使用 open/enroll')
+    ensure(exists || create, 'NOT_ENROLLED', 'Check scope and enroll the project with open first.')
     if (!exists) {
       fs.mkdirSync(state, { recursive: true, mode: 0o700 })
-      ensure(!fs.readdirSync(state).length, 'STATE_CONFLICT', '状态目录应为空且与历史资料分离')
+      ensure(!fs.readdirSync(state).length, 'STATE_CONFLICT', 'Choose an empty state directory separate from historical records.')
     }
-    ensure(!fs.lstatSync(state).isSymbolicLink(), 'STATE_CONFLICT', '状态目录不能是链接')
+    ensure(!fs.lstatSync(state).isSymbolicLink(), 'STATE_CONFLICT', 'The state directory cannot be a link.')
     for (const suffix of ['', '-wal', '-shm', '-journal']) {
       try {
         const st = fs.lstatSync(file + suffix)
         ensure(
           st.isFile() && !st.isSymbolicLink() && st.nlink === 1,
           'STATE_CONFLICT',
-          '拒绝加载链接或非文件状态'
+          'State must be a regular file without links.'
         )
       } catch (e) {
         if (e.code !== 'ENOENT') throw e
@@ -86,7 +86,7 @@ export class Ledger {
         'PRAGMA busy_timeout=8000; PRAGMA cache_size=-65536; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF'
       )
       this.schema = exists ? db.prepare('PRAGMA user_version').get().user_version : DATABASE_VERSION
-      ensure(READABLE_VERSIONS.includes(this.schema), 'UNSUPPORTED_SCHEMA', '未知数据库版本，保留原件')
+      ensure(READABLE_VERSIONS.includes(this.schema), 'UNSUPPORTED_SCHEMA', 'Unknown database version. Preserve the original.')
       this.compatibility = this.schema !== DATABASE_VERSION
       if (this.compatibility) db.exec('PRAGMA query_only=ON')
       if (!readonly && !this.compatibility) {
@@ -94,7 +94,7 @@ export class Ledger {
         ensure(
           writableVersion(ver),
           'SQLITE_VERSION',
-          `写入要求 SQLite 3.51.3 或更新版本（Node.js >= 24.15.0 内置，当前 SQLite ${ver}）；请升级 Node.js 或改用只读 inspect 模式`
+          `Writes require SQLite 3.51.3 or newer. Found ${ver}. Upgrade Node.js to 24.15.0 or newer, or use read-only inspect mode.`
         )
         db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL')
       }
@@ -108,7 +108,7 @@ export class Ledger {
       ensure(
         db.prepare('PRAGMA user_version').get().user_version === this.schema,
         'UNSUPPORTED_SCHEMA',
-        '未知数据库版本，保留原件'
+        'Unknown database version. Preserve the original.'
       )
       if (!ignoreHead) this.read(() => this.data())
     } catch (error) {
@@ -134,20 +134,20 @@ export class Ledger {
   data() {
     const row = this.db.prepare('SELECT value FROM head WHERE id=1').get()
     const tip = this.db.prepare('SELECT * FROM events ORDER BY seq DESC LIMIT 1').get()
-    ensure(row, 'INTEGRITY', '缺少当前视图')
+    ensure(row, 'INTEGRITY', 'Current view missing.')
     if (tip) {
       ensure(
         tip.hash === checksum(tip) && JSON.parse(tip.body).state_digest === digest(row.value),
         'INTEGRITY',
-        '账本与当前状态不一致'
+        'The ledger differs from the current state.'
       )
-    } else ensure(row.value === canonical(initial()), 'INTEGRITY', '缺少原始事件')
+    } else ensure(row.value === canonical(initial()), 'INTEGRITY', 'Original event missing.')
     const state = JSON.parse(row.value)
-    ensure(state.version === 1 && state.seq === (tip?.seq || 0), 'INTEGRITY', '版本或事件序号不一致')
+    ensure(state.version === 1 && state.seq === (tip?.seq || 0), 'INTEGRITY', 'Version or event sequence mismatch.')
     return state
   }
   put(bytes) {
-    ensure(this.db.isTransaction, 'TRANSACTION_REQUIRED', '内容须与状态一并提交')
+    ensure(this.db.isTransaction, 'TRANSACTION_REQUIRED', 'Commit content and state together.')
     const hash = hashObject(bytes)
     this.insertBlob ??= this.db.prepare('INSERT OR IGNORE INTO objects VALUES (?,?)')
     this.insertBlob.run(hash, bytes)
@@ -157,7 +157,7 @@ export class Ledger {
   get(hash) {
     this.getBlob ??= this.db.prepare('SELECT bytes FROM objects WHERE hash=?')
     const row = this.getBlob.get(hash)
-    ensure(row && hashObject(row.bytes) === hash, 'OBJECT_MISSING', '原件缺失或内容不符', { hash })
+    ensure(row && hashObject(row.bytes) === hash, 'OBJECT_MISSING', 'Original content is missing or inconsistent.', { hash })
     return Buffer.from(row.bytes)
   }
   json(hash) {
@@ -170,22 +170,22 @@ export class Ledger {
     const row = this.db.prepare('SELECT * FROM events WHERE op=?').get(op)
     if (!row) return null
     const e = JSON.parse(row.body)
-    ensure(row.hash === checksum(row) && e.op_id === op, 'INTEGRITY', '操作回执异常')
-    ensure(e.request_digest === digest(input), 'IDEMPOTENCY_CONFLICT', '操作号已绑定其他内容，请查原回执')
+    ensure(row.hash === checksum(row) && e.op_id === op, 'INTEGRITY', 'Invalid operation receipt.')
+    ensure(e.request_digest === digest(input), 'IDEMPOTENCY_CONFLICT', 'This operation ID is bound to other input. Check its original receipt.')
     return { ...e.result, replayed: true, original_seq: row.seq }
   }
 
   attach(record) {
-    ensure(this.written && !this.attached, 'TRANSACTION_REQUIRED', '标准变更单须在对应事务内一次保存')
+    ensure(this.written && !this.attached, 'TRANSACTION_REQUIRED', 'Save the standard change record once within its transaction.')
     const previous = this.db.prepare('SELECT hash FROM events ORDER BY seq DESC LIMIT 1').get()
     this.attached = this.save({ ...record, previous_event_digest: previous?.hash || null })
   }
   commit(actor, op, input, fn, session = {}) {
-    ensure(!this.compatibility, 'UPGRADE_REQUIRED', '旧库仅允许读取和备份，请在新目录恢复并升级')
+    ensure(!this.compatibility, 'UPGRADE_REQUIRED', 'Older stores support reads and backups only. Restore and upgrade in a new directory.')
     ensure(
       this.db.prepare('PRAGMA user_version').get().user_version === DATABASE_VERSION,
       'UNSUPPORTED_SCHEMA',
-      '数据库版本已变更，请重新连接'
+      'Database version changed. Reconnect.'
     )
     required(op, 'op_id', 160)
     this.db.exec('BEGIN IMMEDIATE')
@@ -200,7 +200,7 @@ export class Ledger {
       ensure(
         !reservation || reservation.request_digest === digest(input),
         'IDEMPOTENCY_CONFLICT',
-        '操作号已绑定未决或历史效果'
+        'The operation ID already refers to a pending or historical effect.'
       )
       this.admit?.(state, input, !!reservation)
       this.written = new Set()
@@ -215,7 +215,7 @@ export class Ledger {
             tool: input.tool,
             action: input.action,
             op_id: op,
-            reason: '受限问题状态变更',
+            reason: 'Restricted issue status changed',
             risk_id: result.risk_id,
           }
         : input
@@ -271,7 +271,7 @@ export class Ledger {
     ensure(
       Number.isSafeInteger(limit) && limit >= 1 && limit <= 500,
       'INVALID_INPUT',
-      '一次查询 1 到 500 条记录'
+      'Request 1 to 500 records per page.'
     )
     const filters = ['seq>?', 'seq<=?'],
       params = [after, through]

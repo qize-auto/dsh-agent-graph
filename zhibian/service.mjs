@@ -98,7 +98,7 @@ function initConfig(settings) {
   ensure(
     fs.statSync(root).isDirectory() && root !== path.parse(root).root,
     'NO_PROJECT',
-    '请指定工程目录而非磁盘根目录'
+    'Choose a project directory below the filesystem root.'
   )
   const state = canonicalPath(
     settings.state || path.join(os.homedir(), '.zhibian', 'local', digest(root).slice(0, 24))
@@ -106,34 +106,34 @@ function initConfig(settings) {
   const restore = settings.restore ? canonicalPath(settings.restore) : null
   const gitCommon = settings.gitCommon || settings['git-common']
   const identity = required(settings.identity || 'local', 'identity', 128)
-  ensure(!inside(root, state) && !inside(state, root), 'OUT_OF_SCOPE', '外置存储与工程必须隔离')
+  ensure(!inside(root, state) && !inside(state, root), 'OUT_OF_SCOPE', 'Keep project and state directories separate.')
   if (restore)
     for (const other of [state, root]) {
       ensure(
         !inside(other, restore) && !inside(restore, other),
         'OUT_OF_SCOPE',
-        '恢复目录必须与工程和状态分离'
+        'Keep the restore directory separate from the project and state.'
       )
     }
   const sandbox = settings.sandbox ? canonicalPath(settings.sandbox) : null
   if (sandbox) {
-    ensure(fs.statSync(sandbox).isDirectory(), 'OUT_OF_SCOPE', '请提供已有的试作父目录')
+    ensure(fs.statSync(sandbox).isDirectory(), 'OUT_OF_SCOPE', 'Choose an existing parent directory for the sandbox.')
     for (const dir of [root, state, restore].filter(Boolean))
-      ensure(!inside(dir, sandbox) && !inside(sandbox, dir), 'OUT_OF_SCOPE', '试作区必须独立')
+      ensure(!inside(dir, sandbox) && !inside(sandbox, dir), 'OUT_OF_SCOPE', 'The sandbox must be separate from other directories.')
   }
   let policy = { excludeRootDirs: [], edges: [] }
   const ruleFiles = [settings.contracts, settings.witness, settings.attestors].filter(Boolean).map((p) => {
     const file = canonicalPath(p)
-    ensure(fs.statSync(file).size <= 2 * 1024 * 1024, 'BAD_POLICY', '规则文件过大')
+    ensure(fs.statSync(file).size <= 2 * 1024 * 1024, 'BAD_POLICY', 'The policy file is too large.')
     return { name: p, file, hash: digest(fs.readFileSync(file)) }
   })
   if (settings.contracts) {
     policy = JSON.parse(fs.readFileSync(settings.contracts, 'utf8').replace(/^\uFEFF/, ''))
-    ensure([1, 2].includes(policy.schemaVersion) && Array.isArray(policy.edges), 'BAD_POLICY', '无法识别规则')
+    ensure([1, 2].includes(policy.schemaVersion) && Array.isArray(policy.edges), 'BAD_POLICY', 'Unrecognized policy format.')
     ensure(
       Array.isArray(policy.excludeRootDirs || []) && policy.edges.length <= 50000,
       'BAD_POLICY',
-      '无效的排除目录或契约数量'
+      'Invalid exclusions or number of contracts.'
     )
     for (const p of policy.excludeRootDirs || []) projectPath(p)
     for (const e of policy.edges) {
@@ -144,7 +144,7 @@ function initConfig(settings) {
         e.from !== e.to &&
           (!e.fields || (Array.isArray(e.fields) && e.fields.every((f) => typeof f === 'string'))),
         'BAD_POLICY',
-        '契约不能指向自身'
+        'A contract cannot reference itself.'
       )
     }
   }
@@ -158,7 +158,7 @@ function initConfig(settings) {
           list.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 80)
       ),
     'BAD_POLICY',
-    '词典需使用有限的同义词列表'
+    'Use a bounded list of synonyms for each term.'
   )
   const focusStopwords = policy.focusStopwords || []
   ensure(
@@ -166,7 +166,7 @@ function initConfig(settings) {
       focusStopwords.length <= 200 &&
       focusStopwords.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 64),
     'BAD_POLICY',
-    'focusStopwords 需为不超过 200 项的短词数组'
+    'Provide up to 200 short strings in focusStopwords.'
   )
   const sharedAppendDocs = policy.sharedAppendDocs || []
   ensure(
@@ -174,7 +174,7 @@ function initConfig(settings) {
       sharedAppendDocs.length <= 100 &&
       sharedAppendDocs.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 160),
     'BAD_POLICY',
-    'sharedAppendDocs 需为不超过 100 项的路径或文件名模式数组'
+    'Provide up to 100 path or filename patterns in sharedAppendDocs.'
   )
   const env = {
     ...settings,
@@ -222,18 +222,18 @@ function assertRules(env) {
         fs.statSync(file).size <= 2 * 1024 * 1024 &&
         digest(fs.readFileSync(file)) === hash
     } catch {}
-    ensure(unchanged, 'POLICY_DRIFT', '授权规则或见证配置已更新，请重新核对并连接')
+    ensure(unchanged, 'POLICY_DRIFT', 'Authorization or witness settings changed. Review the policy and reconnect.')
   }
 }
 function sanitize(a) {
-  ensure(a && typeof a === 'object' && !Array.isArray(a), 'INVALID_INPUT', '参数必须是对象')
+  ensure(a && typeof a === 'object' && !Array.isArray(a), 'INVALID_INPUT', 'Arguments must be an object.')
   const content = JSON.stringify(a)
-  ensure(content.length <= 1024 * 1024, 'INVALID_INPUT', '请求内容过大')
-  ensure(!sensitiveText(content), 'SENSITIVE_DATA', '请移除敏感值，改用获准的材料引用')
+  ensure(content.length <= 1024 * 1024, 'INVALID_INPUT', 'The request is too large.')
+  ensure(!sensitiveText(content), 'SENSITIVE_DATA', 'Remove sensitive values and use approved references instead.')
   const stack = [a]
   while (stack.length) {
     const item = stack.pop()
-    if (typeof item === 'string') ensure(!sensitiveText(item), 'SENSITIVE_DATA', '请求中的字符串含疑似敏感值')
+    if (typeof item === 'string') ensure(!sensitiveText(item), 'SENSITIVE_DATA', 'A request string may contain sensitive data.')
     else if (item && typeof item === 'object') for (const value of Object.values(item)) stack.push(value)
   }
   for (const k of [
@@ -254,15 +254,15 @@ function sanitize(a) {
       ensure(
         /^[a-zA-Z0-9._:-]{1,160}$/.test(a[k]) && !Object.hasOwn(Object.prototype, a[k]),
         'INVALID_INPUT',
-        '无效标识 ' + k
+        'Invalid identifier for ' + k
       )
   }
   if (a.paths)
-    ensure(Array.isArray(a.paths) && a.paths.length <= 500, 'INVALID_INPUT', '单次最多选择 500 个对象')
+    ensure(Array.isArray(a.paths) && a.paths.length <= 500, 'INVALID_INPUT', 'Select at most 500 objects per call.')
 }
 function taskFor(s, a, auto = false) {
   if (a.task_id) {
-    ensure(Object.hasOwn(s.tasks, a.task_id), 'UNKNOWN_TASK', '任务不存在')
+    ensure(Object.hasOwn(s.tasks, a.task_id), 'UNKNOWN_TASK', 'Task not found.')
     return s.tasks[a.task_id]
   }
   return auto && Object.keys(s.tasks).length === 1 ? Object.values(s.tasks)[0] : null
@@ -271,12 +271,12 @@ function assertProject(s, env, a, write) {
   ensure(
     s.root === env.root && s.identity === rootIdentity(env.root, env),
     'WRONG_PROJECT',
-    '目录身份变化，请先核查登记与快照'
+    'Directory identity changed. Check enrollment and the snapshot.'
   )
-  ensure(s.policy === env.policyHash, 'POLICY_DRIFT', '规则或权限策略发生变化，请使用登记时的配置')
+  ensure(s.policy === env.policyHash, 'POLICY_DRIFT', 'Policy changed. Use the original enrollment configuration.')
   checkAuthority(s, env, write)
   if (write || a.project_id !== undefined)
-    ensure(a.project_id === s.project_id, 'WRONG_PROJECT', '项目编号不匹配，请先 open')
+    ensure(a.project_id === s.project_id, 'WRONG_PROJECT', 'Project ID mismatch. Call open to verify the project.')
 }
 function pageSections(result, keys, a) {
   const pages = {}
@@ -302,12 +302,12 @@ export function createService(settings) {
       db.admit = (s, input, finalizing) => {
         if (!s.project_id || finalizing) return
         const report = inspectWitness(db, s, env)
-        ensure(report.status !== 'invalid', 'WITNESS_MISMATCH', '事务前外部见证核对失败')
+        ensure(report.status !== 'invalid', 'WITNESS_MISMATCH', 'External witness verification failed before the transaction.')
         const resolving = ['recover', 'change'].includes(input.tool) && input.action === 'reconcile'
         ensure(
           !report.backpressure || input.tool === 'seal' || resolving,
           'BACKPRESSURE',
-          '待见证记录达到预设上限，请先封存对应前缀',
+          'The witness backlog is full. Seal the pending event prefix first.',
           { pending: report.pending_count, through: report.through }
         )
       }
@@ -397,7 +397,7 @@ export function createService(settings) {
             assertRules(env)
             authenticate(env)
             assertProject(s, env, a, true)
-            ensure(inspectWitness(db, s, env).status !== 'invalid', 'WITNESS_MISMATCH', '见证异常')
+            ensure(inspectWitness(db, s, env).status !== 'invalid', 'WITNESS_MISMATCH', 'Witness verification failed.')
           })
         } catch {
           // Never replace the original denial with a successful response if recording it failed.
@@ -411,13 +411,13 @@ export function createService(settings) {
     const tool = name.replace(/^zhibian_/, '')
     sanitize(a)
     assertRules(env)
-    ensure(a.project_key === undefined, 'WRONG_PROJECT', '单项目实例只接受已绑定的根目录')
+    ensure(a.project_key === undefined, 'WRONG_PROJECT', 'A single-project server accepts only its bound root.')
     const write = !isQuery(tool, a)
-    ensure(!write || env.mode !== 'inspect', 'ACCESS_DENIED', '当前实例仅允许读取')
+    ensure(!write || env.mode !== 'inspect', 'ACCESS_DENIED', 'This server is read-only.')
     authorize(env, tool, a, write)
     const enrollment = tool === 'open' && a.mode === 'enroll'
     const op = write ? required(a.op_id, 'op_id', 160) : null
-    ensure(!op?.startsWith('internal-'), 'INVALID_INPUT', '操作号不能使用保留前缀')
+    ensure(!op?.startsWith('internal-'), 'INVALID_INPUT', 'Operation IDs cannot start with a reserved prefix.')
     const req = { ...a, tool }
     const noState = !db && !stateExists()
     if (tool === 'open' && a.mode === 'identity') {
@@ -441,13 +441,13 @@ export function createService(settings) {
       ensure(
         !write && ['open', 'resume', 'read', 'impact', 'locate', 'plan'].includes(tool),
         'NOT_ENROLLED',
-        '请先使用 open/enroll 建立外置记录'
+        'Use open with mode enroll to create external records first.'
       )
       const { snap, g } = current(tool === 'read' && a.section === 'file')
       ensure(
         !a.project_id || a.project_id === 'preview-' + snap.identity.slice(0, 12),
         'WRONG_PROJECT',
-        '所选工程尚未登记或身份不匹配'
+        'The project is not enrolled or the identity does not match.'
       )
       const s = {
         ...emptyState(),
@@ -467,7 +467,7 @@ export function createService(settings) {
     }
     if (enrollment) {
       const { snap, g } = current(true, true)
-      ensure(snap.files.length, 'EMPTY', '没有找到可识别的工程对象')
+      ensure(snap.files.length, 'EMPTY', 'No recognizable project files were found.')
       const l = connect(true)
       const known = l.read(() => l.data())
       if (known.project_id) {
@@ -475,7 +475,7 @@ export function createService(settings) {
         ensure(
           inspectWitness(l, known, env).status !== 'invalid',
           'WITNESS_MISMATCH',
-          '外部核对点异常，暂停登记'
+          'External verification failed. Enrollment is paused.'
         )
       }
       return l.commit(
@@ -496,7 +496,7 @@ export function createService(settings) {
               graph_ref: l.save(g),
             })
             s.initial_ref = s.graph_ref
-            const first = checkpoint(l, snap, s, null, env, { reason: '首次登记，保护原有现场' })
+            const first = checkpoint(l, snap, s, null, env, { reason: 'Initial enrollment snapshot' })
             s.initial_checkpoint = s.current_checkpoint = first.checkpoint_id
             s.protected = distinct([
               ...(snap.git?.staged || []),
@@ -524,14 +524,14 @@ export function createService(settings) {
       ensure(
         inspectWitness(l, initial, env).status !== 'invalid',
         'WITNESS_MISMATCH',
-        '外部核对点异常，暂停写入'
+        'External verification failed. Writes are paused.'
       )
     if (write) {
       const replay = l.replay(op, req)
       if (replay) return replay
     }
     if (tool === 'audit' && a.action === 'rejections') {
-      ensure(!env.authenticated || env.admin, 'ACCESS_DENIED', '拒绝记录仅向有权协调者开放')
+      ensure(!env.authenticated || env.admin, 'ACCESS_DENIED', 'Only authorized coordinators can read rejection records.')
       return l.read(() => refusals(l.db, a))
     }
     if (tool === 'audit' && a.action === 'verify')
@@ -603,7 +603,7 @@ export function createService(settings) {
         bindWrite(s, env, tool, a)
         const task = taskFor(s, a)
         if (a.action === 'apply')
-          ensure(a.basis === decisionBasis(s, g, task), 'STALE_REVISION', '请刷新候选依据')
+          ensure(a.basis === decisionBasis(s, g, task), 'STALE_REVISION', 'Refresh the candidate basis.')
         return task
       })
     }
@@ -617,7 +617,7 @@ export function createService(settings) {
         expireReviews(s, g, env)
         const t = taskFor(s, a)
         const basis = decisionBasis(s, g, t)
-        if (a.basis) ensure(a.basis === basis, 'STALE_REVISION', '请先刷新现场、义务和任务版本')
+        if (a.basis) ensure(a.basis === basis, 'STALE_REVISION', 'Refresh the workspace, obligations and task revision.')
         s.excluded_paths = env.exclude
         const result = mutate(tool, a, s, snap, g, l, t, basis)
         refreshRisks(s)
@@ -638,12 +638,12 @@ export function createService(settings) {
           ensure(
             checked.snapshot_id === g.snapshot_id && checked.identity === s.identity,
             'STALE_REVISION',
-            '确认期间现场发生变化，已取消本次提交'
+            'The workspace changed during confirmation. The write was cancelled.'
           )
           assertRules(env)
           const oldGrant = env.grant?.hash
           authorize(env, tool, a, true)
-          ensure(oldGrant === env.grant?.hash, 'STALE_REVISION', '操作期间授权发生变化')
+          ensure(oldGrant === env.grant?.hash, 'STALE_REVISION', 'Authorization changed during the operation.')
         }
         return result
       },
@@ -653,7 +653,7 @@ export function createService(settings) {
 
   function queryGraph(tool, a, s, snap, g, t) {
     const version = digest([g.snapshot_id, g.graph_version, s.seq, t?.rev || 0])
-    if (a.view) ensure(a.view === version, 'STALE_REVISION', '查询对象已变化，请从第一页重读')
+    if (a.view) ensure(a.view === version, 'STALE_REVISION', 'Results changed. Start again at the first page.')
     if (tool === 'locate') {
       const q = required(a.query, 'query', 300)
       return {
@@ -719,7 +719,7 @@ export function createService(settings) {
       if (section === 'file') {
         const p = projectPath(a.path)
         const f = snap.files.find((x) => x.rel === p)
-        ensure(f?.scope === 'text', 'OUT_OF_SCOPE', '文件未授权、未识别或不存在')
+        ensure(f?.scope === 'text', 'OUT_OF_SCOPE', 'The file is missing, unsupported or outside the authorized scope.')
         const lines = f.content.split(/\r?\n/).map((text, i) => ({ line: i + 1, text }))
         return { view: version, path: p, hash: f.hash, ...page(lines, a.offset, a.limit) }
       }
@@ -769,7 +769,7 @@ export function createService(settings) {
         lint_findings: () => s.lint_findings || [],
         knowledge_lineage: () => (s.knowledge_lineage ? [s.knowledge_lineage] : []),
       }
-      ensure(Object.hasOwn(lists, section), 'INVALID_INPUT', '未知章节')
+      ensure(Object.hasOwn(lists, section), 'INVALID_INPUT', 'Unknown section.')
       let list = lists[section]()
       if (a.path)
         list = list.filter(
@@ -782,7 +782,7 @@ export function createService(settings) {
         )
       return { view: version, section, ...page(list, a.offset, a.limit) }
     }
-    ensure(false, 'UNKNOWN_TOOL', '工具不可用')
+    ensure(false, 'UNKNOWN_TOOL', 'Tool unavailable.')
   }
   function query(tool, a, s, snap, g, l) {
     // Use the live authorized policy for the next decision without writing during a read.
@@ -793,7 +793,7 @@ export function createService(settings) {
     if (tool === 'team') return page(Object.values(s.teams), a.offset, a.limit)
     if (tool === 'assign') {
       if (a.action === 'preview') {
-        ensure(!env.authenticated || env.admin, 'ACCESS_DENIED', '预演需要协调权限')
+        ensure(!env.authenticated || env.admin, 'ACCESS_DENIED', 'Preview requires coordinator permissions.')
         return { preview: true, assignment: assign(s, t, { ...a, action: t ? 'update' : 'create' }, env, g) }
       }
       return page(
@@ -841,7 +841,7 @@ export function createService(settings) {
     if (tool === 'changes') {
       const base =
         a.compare === 'initial' ? s.initial_ref : a.compare === 'task' ? t?.baseline_ref : s.graph_ref
-      ensure(base, 'UNKNOWN_BASELINE', '没有所选基线')
+      ensure(base, 'UNKNOWN_BASELINE', 'Baseline not found.')
       const prior = l.json(base)
       return {
         ...changes(prior, g),
@@ -854,7 +854,7 @@ export function createService(settings) {
     }
     if (tool === 'read' && a.section === 'candidate') {
       const item = Object.values(s.intents).find((x) => x.candidate_id === a.candidate_id && x.edits)
-      ensure(item, 'UNKNOWN_CANDIDATE', '没有对应的候选')
+      ensure(item, 'UNKNOWN_CANDIDATE', 'Candidate not found.')
       const edits = l.json(item.edits)
       if (!a.path)
         return {
@@ -866,7 +866,7 @@ export function createService(settings) {
           ),
         }
       const edit = edits.find((x) => x.path === a.path)
-      ensure(edit, 'UNKNOWN_PATH', '所选文件不属于候选')
+      ensure(edit, 'UNKNOWN_PATH', 'The selected file is outside this candidate.')
       const lines =
         edit.content === null ? [] : edit.content.split(/\r?\n/).map((text, i) => ({ line: i + 1, text }))
       return {
@@ -899,7 +899,7 @@ export function createService(settings) {
     if (dirty) {
       const copy = structuredClone(s)
       copy.seq++
-      appendDelta(copy, l.json(s.graph_ref), g, t, 'unattributed', '仅预览，未提交', null)
+      appendDelta(copy, l.json(s.graph_ref), g, t, 'unattributed', 'Preview only. No changes were saved.', null)
       Object.assign(s, {
         obligations: copy.obligations,
         changesets: copy.changesets,
@@ -944,7 +944,7 @@ export function createService(settings) {
         s.changesets.filter((x) => !t || x.task === t.task_id).flatMap((x) => x.initial.map((d) => d.path))
       )
       const view = digest([basis, s.seq, gate.status, gate.reasons, gate.counts, Boolean(a.compact)])
-      ensure(!a.view || a.view === view, 'STALE_REVISION', '复核范围已变化，请重读第一页')
+      ensure(!a.view || a.view === view, 'STALE_REVISION', 'The review scope changed. Read the first page again.')
       const compactItem = (item) => ({
         id: item.id,
         object: item.object,
@@ -1016,7 +1016,7 @@ export function createService(settings) {
         return {
           selection_required: true,
           project_id: s.project_id,
-          reason: '存在多个任务，请按目标选择 task_id',
+          reason: 'Select a task_id by matching its goal.',
           tasks: Object.values(s.tasks).map((x) => ({ ...version(x), goal: x.goal, next: x.next })),
         }
       }
@@ -1024,14 +1024,14 @@ export function createService(settings) {
       if (tool === 'handoff') return checkPacket(a.packet, compactPacket(packet))
       return packetRead ? packetPage(packet, a) : compactPacket(packet)
     }
-    ensure(false, 'UNKNOWN_TOOL', '尚未登记此只读动作')
+    ensure(false, 'UNKNOWN_TOOL', 'Unknown read action.')
   }
 
   function mutate(tool, a, s, snap, g, l, t, basis) {
     if (tool === 'source') return knowledgeMutate(s, a.action, a, env, g)
     if (tool === 'knowledge') {
-      ensure(t, 'UNKNOWN_TASK', '知识写入需要明确任务')
-      ensure(a.action === 'propose' || a.basis === basis, 'STALE_REVISION', '知识写入依据已变化')
+      ensure(t, 'UNKNOWN_TASK', 'Select a task before writing knowledge.')
+      ensure(a.action === 'propose' || a.basis === basis, 'STALE_REVISION', 'The knowledge basis changed.')
       if (a.action === 'compile') {
         const summary = describe(snap, g, s, t)
         return compileProjectKnowledge(s, summary.project, summary.sources, g, env)
@@ -1053,7 +1053,7 @@ export function createService(settings) {
     if (tool === 'task' && a.action === 'create') return createTask(s, a, env, g)
     if (tool === 'task' && a.action === 'prune_expired') return pruneExpiredTasks(s, a, env)
     if (tool === 'claim') {
-      ensure(t, 'UNKNOWN_TASK', '请选取要领取的任务')
+      ensure(t, 'UNKNOWN_TASK', 'Select a task to claim.')
       const view =
         a.action === 'takeover'
           ? resumePacket(env, s, t, snap, g, evaluate(s, g, t, { dirty: s.current !== g.snapshot_id }))
@@ -1061,12 +1061,12 @@ export function createService(settings) {
       return claim(s, t, a, env, view)
     }
     if (tool === 'handoff') {
-      ensure(t, 'UNKNOWN_TASK', '请选择要移交的任务')
+      ensure(t, 'UNKNOWN_TASK', 'Select a task to hand off.')
       if (a.action !== 'withdraw')
-        ensure(s.current === g.snapshot_id, 'STALE_REVISION', '交接前需要记录实际差异')
+        ensure(s.current === g.snapshot_id, 'STALE_REVISION', 'Record actual changes before handing off the task.')
       const view = resumePacket(env, s, t, snap, g, evaluate(s, g, t))
       return transfer(s, t, a, env, g, view, () =>
-        checkpoint(l, snap, s, t, env, { reason: '交接前保存：' + a.next })
+        checkpoint(l, snap, s, t, env, { reason: 'Checkpoint before handoff. ' + a.next })
       )
     }
     if (tool === 'checkpoint') {
@@ -1076,9 +1076,9 @@ export function createService(settings) {
     }
     ensureWriter(t, a, env)
     if (tool === 'risk') {
-      ensure(s.current === g.snapshot_id && a.basis === basis, 'STALE_REVISION', '请先登记并核实现场')
+      ensure(s.current === g.snapshot_id && a.basis === basis, 'STALE_REVISION', 'Record and verify current changes first.')
       const result = submitRisk(s, t, a, g, env, l)
-      const publicInput = result.restricted ? { op_id: a.op_id, reason: '受限问题状态变更' } : a
+      const publicInput = result.restricted ? { op_id: a.op_id, reason: 'Restricted issue status changed' } : a
       l.attach(
         makeRecord(s, t, { ...publicInput, feature_id: result.feature_id }, env, g, {
           type: 'security',
@@ -1107,7 +1107,7 @@ export function createService(settings) {
         required(a.reason, 'reason')
         return { ...version(t), ...replayPropagation(s, t, l, a.batch_size) }
       }
-      ensure(a.action === 'record', 'INVALID_INPUT', '只支持 changes/record 或 replay')
+      ensure(a.action === 'record', 'INVALID_INPUT', 'Use changes with record or replay.')
       const beforeGraph = l.json(s.graph_ref)
       const incomplete = snap.gaps.filter(
         (x) =>
@@ -1119,7 +1119,7 @@ export function createService(settings) {
       ensure(
         !incomplete.length,
         'PARTIAL_INVENTORY',
-        '清点不完整，已保留上次基线。请先读取 gaps 修复访问或容量问题',
+        'Inventory is incomplete. The previous baseline was retained. Check gaps for access and capacity problems.',
         incomplete.slice(0, 20)
       )
       const c = appendDelta(s, beforeGraph, g, t, env.actor, required(a.reason, 'reason'), l, {
@@ -1130,7 +1130,7 @@ export function createService(settings) {
       ensure(
         !c?.initial.some((x) => x.type === 'unobserved'),
         'PARTIAL_INVENTORY',
-        '无法断定对象是否消失，未记录删除'
+        'The file may still exist. No deletion was recorded.'
       )
       const before = s.checkpoints[s.current_checkpoint]
       let feature, after
@@ -1178,7 +1178,7 @@ export function createService(settings) {
       }
     }
     if (tool === 'plan') {
-      ensure(a.action === 'save', 'INVALID_INPUT', '只支持 plan/save')
+      ensure(a.action === 'save', 'INVALID_INPUT', 'Use plan with action save.')
       const q = impact(g, (a.paths || []).map(projectPath), { symbol: a.symbol })
       const plan = {
         id: id('plan'),
@@ -1205,12 +1205,12 @@ export function createService(settings) {
       ensure(
         basis === a.basis && s.current === g.snapshot_id,
         'STALE_REVISION',
-        '先核对实际变化并使用本次修订'
+        'Review actual changes and use the current revision.'
       )
     }
     if (tool === 'evidence') {
       if (['pass', 'finish'].includes(a.action) && a.result !== 'fail')
-        ensure(!s.unsettled.length, 'PENDING_REPLAY', '请先重放未完成的影响传播')
+        ensure(!s.unsettled.length, 'PENDING_REPLAY', 'Replay pending impact analysis first.')
       if (['start', 'finish', 'reissue'].includes(a.action))
         return { ...version(t), ...verificationJob(s, t, a, g, env), basis_id: decisionBasis(s, g, t) }
       const answer = recordProof(s, t, a, g, env.actor)
@@ -1228,7 +1228,7 @@ export function createService(settings) {
       const result = updateTask(s, t, a, env, gate, g)
       return { ...result, basis_id: decisionBasis(s, g, t) }
     }
-    ensure(false, 'UNKNOWN_TOOL', '不支持该写入动作')
+    ensure(false, 'UNKNOWN_TOOL', 'Unsupported write action.')
   }
   function report(task_id) {
     assertRules(env)

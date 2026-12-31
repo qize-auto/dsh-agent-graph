@@ -295,10 +295,10 @@ const DEFAULT_FOCUS_STOPWORDS = new Set([
 
 export function detectRuntimeBlindSpots(graph, paths) {
   const adviceByKind = {
-    dynamic_import: '包含动态导入，需通过运行时测试核验目标模块',
-    runtime_reflection: '包含动态反射/动态执行（getattr/importlib/eval），静态依赖图无法穷尽调用目标',
-    async_messaging: '包含异步事件/消息总线/WebSocket 广播，需联调测试核验消费端协议',
-    sql_schema: '包含 SQL 表结构 DDL，需结合数据库迁移与读写回归核验',
+    dynamic_import: 'Verify the dynamically imported module at runtime.',
+    runtime_reflection: 'Reflection or dynamic execution can hide call targets from static analysis.',
+    async_messaging: 'Exercise the receiving client in an integration test for events, messages or WebSocket broadcasts.',
+    sql_schema: 'Check database migrations and run read and write regression tests for this schema change.',
   }
   const spots = []
   const dynamicByPath = new Map()
@@ -323,7 +323,7 @@ export function detectRuntimeBlindSpots(graph, paths) {
         kind,
         line: typeof sig === 'string' ? null : sig.line || null,
         match: typeof sig === 'string' ? kind : sig.match || kind,
-        advice: adviceByKind[kind] || '需运行时核验',
+        advice: adviceByKind[kind] || 'Verify at runtime.',
       })
     }
   }
@@ -419,9 +419,9 @@ function focusDownstream(graph, index, roots, downstream, options = {}) {
 }
 export function impact(graph, roots, options = {}) {
   const keys = distinct(roots)
-  ensure(keys.length > 0, 'INVALID_INPUT', '至少指定一个起点')
-  for (const k of keys) ensure(Object.hasOwn(graph.nodes, k), 'UNKNOWN_PATH', '未登记的起点 ' + k)
-  ensure(!options.symbol || keys.length === 1, 'INVALID_INPUT', '按符号查找需要一个明确的定义文件')
+  ensure(keys.length > 0, 'INVALID_INPUT', 'Specify at least one starting path.')
+  for (const k of keys) ensure(Object.hasOwn(graph.nodes, k), 'UNKNOWN_PATH', 'Unknown starting path: ' + k)
+  ensure(!options.symbol || keys.length === 1, 'INVALID_INPUT', 'Symbol lookup requires a single definition file.')
   const all = indexEdges(graph)
   const index = options.symbol ? restrictSymbol(all, keys[0], options.symbol) : all
   const { downstream, incomplete } = track(index, keys, options)
@@ -581,7 +581,7 @@ export function changes(before, after, options = {}) {
     ensure(
       expected.size === roots.length && roots.every((root) => expected.has(root)),
       'INCOMPLETE_ROOT',
-      '本轮起点与保存的记录不一致'
+      'The starting paths differ from the saved selection.'
     )
   }
   const selected = slice ? slice.roots.slice(slice.start, slice.end) : roots

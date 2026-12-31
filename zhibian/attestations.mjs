@@ -100,27 +100,27 @@ export function attestors(file, env) {
   if (!file) return null
   const raw = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')
   const parsed = config.safeParse(JSON.parse(raw))
-  ensure(env.authenticated && parsed.success, 'BAD_POLICY', '外部证明须启用凭据，并提供签发方规则')
+  ensure(env.authenticated && parsed.success, 'BAD_POLICY', 'External evidence requires credentials and an issuer policy.')
   const defs = parsed.data
   const directory = canonicalPath(defs.directory)
-  ensure(fs.statSync(directory).isDirectory(), 'BAD_POLICY', '证明目录无效')
+  ensure(fs.statSync(directory).isDirectory(), 'BAD_POLICY', 'Invalid receipt directory.')
   for (const dir of [env.root, env.state, env.sandbox, env.restore].filter(Boolean)) {
     ensure(
       !inside(dir, canonicalPath(file)) && !inside(dir, directory) && !inside(directory, dir),
       'OUT_OF_SCOPE',
-      '签发方策略及回执目录必须由独立宿主管理'
+      'Keep the issuer policy and receipts under independent administration.'
     )
   }
   const authorities = new Map(),
     seen = new Set()
   for (const item of defs.issuers) {
-    ensure(!item.key.includes('PRIVATE KEY'), 'BAD_POLICY', '只能配置公钥')
+    ensure(!item.key.includes('PRIVATE KEY'), 'BAD_POLICY', 'Only public keys are allowed.')
     const key = createPublicKey(item.key)
     const fp = digest(key.export({ format: 'der', type: 'spki' }))
     ensure(
       key.asymmetricKeyType === 'ed25519' && !authorities.has(item.name) && !seen.has(fp),
       'BAD_POLICY',
-      '签发方编号和公钥必须唯一'
+      'Issuer IDs and public keys must be unique.'
     )
     authorities.set(item.name, { ...item, key })
     seen.add(fp)
@@ -130,7 +130,7 @@ export function attestors(file, env) {
 function checked(raw, env, s, expected) {
   const receipt = JSON.parse(raw)
   const parsed = schema.safeParse(receipt.payload)
-  ensure(parsed.success && typeof receipt.signature === 'string', 'BAD_RECEIPT', '外部证明格式无效')
+  ensure(parsed.success && typeof receipt.signature === 'string', 'BAD_RECEIPT', 'Invalid attestation format.')
   const p = parsed.data
   const authority = env.attestors.authorities.get(p.issuer)
   ensure(
@@ -138,7 +138,7 @@ function checked(raw, env, s, expected) {
       authority?.roles.includes(p.type) &&
       verify(null, Buffer.from(canonical(p)), authority.key, Buffer.from(receipt.signature, 'base64')),
     'BAD_RECEIPT',
-    '签名、签发人或用途不匹配'
+    'Signature, issuer or purpose mismatch.'
   )
   const cp = s.checkpoints[p.checkpoint_id]
   ensure(
@@ -148,7 +148,7 @@ function checked(raw, env, s, expected) {
       p.snapshot_id === cp.snapshot_id &&
       p.manifest === cp.manifest,
     'STALE_REVISION',
-    '证明与当前项目的指定恢复点不一致'
+    'The receipt does not match the selected project checkpoint.'
   )
   return {
     ...p,
@@ -157,7 +157,7 @@ function checked(raw, env, s, expected) {
   }
 }
 function stored(s, l, env, checkpoint) {
-  ensure(env.attestors, 'NOT_CONFIGURED', '请配置工程外的签发方和回执目录')
+  ensure(env.attestors, 'NOT_CONFIGURED', 'Configure an external issuer policy and receipt directory.')
   const rows = []
   for (const entry of Object.values(s.attestations || {}).sort((a, b) => a.seq - b.seq)) {
     if (entry.checkpoint !== checkpoint || entry.project !== s.project_id) continue
@@ -198,17 +198,17 @@ function requireSequence(p, history, env) {
   if (p.type === 'build') return
   if (p.type === 'deployment') {
     const build = history.find((r) => r.type === 'build' && r.receipt_id === p.build_id)
-    ensure(build?.valid && build.domain !== p.domain, 'BAD_RECEIPT', '缺少同一检查点的独立构建证明')
-    ensure(Date.parse(p.issued_at) >= Date.parse(build.issued_at), 'DISCONTINUITY', '部署证明早于构建')
+    ensure(build?.valid && build.domain !== p.domain, 'BAD_RECEIPT', 'Missing independent build evidence for this checkpoint.')
+    ensure(Date.parse(p.issued_at) >= Date.parse(build.issued_at), 'DISCONTINUITY', 'The deployment receipt predates the build.')
     return
   }
-  ensure(env.attestors.datasets.includes(p.dataset), 'BAD_RECEIPT', '未声明的数据集')
+  ensure(env.attestors.datasets.includes(p.dataset), 'BAD_RECEIPT', 'Undeclared dataset.')
   if (p.type === 'checkpoint') {
     ensure(
       p.from_cursor <= p.target_cursor &&
         !history.some((x) => x.dataset === p.dataset && x.restore_id === p.restore_id),
       'DISCONTINUITY',
-      '重复恢复点或增量位置不合法'
+      'Duplicate recovery point or invalid replay cursor.'
     )
     return
   }
@@ -216,43 +216,43 @@ function requireSequence(p, history, env) {
   ensure(
     data.previous === p.previous && data.restore_id === p.restore_id && data.status !== 'expired',
     'DISCONTINUITY',
-    '增量区间必须承接同一个有效的一致性点'
+    'Replay must continue from the same valid checkpoint.'
   )
   if (p.type === 'replay') {
     ensure(
       p.from_cursor === data.actual && p.to_cursor > p.from_cursor && p.to_cursor <= data.target,
       'DISCONTINUITY',
-      '增量存在缺口、重叠或越界'
+      'Replay contains gaps, overlap or an out-of-range cursor.'
     )
   } else {
     ensure(
       p.cursor === data.actual && p.cursor === data.target && p.result_hash === data.hash,
       'INTEGRITY',
-      '恢复演练的终点或结果摘要不匹配'
+      'The recovery drill endpoint or result digest does not match.'
     )
-    ensure(!data.provider_domains.includes(p.domain), 'BAD_RECEIPT', '演练需独立于备份与增量签发方')
+    ensure(!data.provider_domains.includes(p.domain), 'BAD_RECEIPT', 'The drill issuer must be independent of backup and replay issuers.')
   }
 }
 export function attest(s, l, env, a, g) {
-  ensure(env.attestors && env.admin, 'ACCESS_DENIED', '须启用外部证明并使用协调者凭据')
+  ensure(env.attestors && env.admin, 'ACCESS_DENIED', 'Enable external evidence and authenticate as a coordinator.')
   const id = required(a.receipt_id, 'receipt_id')
   required(a.reason, 'reason')
   ensure(
     field.safeParse(id).success && canonicalPath(env.attestors.directory) === env.attestors.directory,
     'BAD_RECEIPT',
-    '回执编号或目录无效'
+    'Invalid receipt ID or directory.'
   )
   const file = fileAt(env.attestors.directory, id + '.json')
   const st = fs.lstatSync(file)
-  ensure(st.isFile() && st.nlink === 1 && st.size <= 65536, 'BAD_RECEIPT', '回执非普通小文件')
+  ensure(st.isFile() && st.nlink === 1 && st.size <= 65536, 'BAD_RECEIPT', 'Expected a small regular file for the receipt.')
   const raw = fs.readFileSync(file)
-  ensure(!sensitiveText(raw.toString('utf8')), 'SENSITIVE_DATA', '回执中不得存入凭据或敏感业务内容')
+  ensure(!sensitiveText(raw.toString('utf8')), 'SENSITIVE_DATA', 'Receipts cannot contain credentials or sensitive business data.')
   const p = checked(raw.toString('utf8'), env, s, id)
-  ensure(p.valid, 'BAD_RECEIPT', '回执尚未生效或已过期')
+  ensure(p.valid, 'BAD_RECEIPT', 'The receipt is not yet valid or has expired.')
   s.attestations ??= {}
   const existing = s.attestations[id]
   if (existing) {
-    ensure(existing.object === digest(raw), 'IDEMPOTENCY_CONFLICT', '同一回执编号不能替换材料')
+    ensure(existing.object === digest(raw), 'IDEMPOTENCY_CONFLICT', 'A receipt ID cannot be reused for different material.')
     return { receipt_id: id, already_recorded: true }
   }
   const rows = stored(s, l, env, p.checkpoint_id)
@@ -276,7 +276,7 @@ export function attest(s, l, env, a, g) {
 }
 export function assurance(s, l, env, g, a) {
   const cp = s.checkpoints[a.checkpoint_id || s.current_checkpoint]
-  ensure(cp, 'UNKNOWN_CHECKPOINT', '请选择恢复点')
+  ensure(cp, 'UNKNOWN_CHECKPOINT', 'Select a recovery point.')
   const rows = stored(s, l, env, cp.checkpoint_id)
   const data = env.attestors.datasets.map((name) => dataStatus(rows, name))
   const outputs = rows.filter((r) => r.type === 'build')

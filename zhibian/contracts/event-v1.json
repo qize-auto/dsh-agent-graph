@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:zhibian:audit:event:design:1.0",
-  "title": "知变标准审计事件 1.0（设计草案）",
-  "description": "逐事件规范。未封存的输入与独立保留回执分开，封存结论只能来自独立存储。结构合格不能代替服务端权限、事实、完整性或保留验证。",
+  "title": "Zhibian audit event 1.0 (draft)",
+  "description": "Independent retention requires a separate receipt. Schema validation alone cannot establish authorization, integrity or retention.",
   "type": "object",
   "properties": {
     "schema_version": {

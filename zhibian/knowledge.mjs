@@ -3,12 +3,21 @@ import { facts } from './intelligence.mjs'
 import { knowledgeSummary } from './wiki.mjs'
 import { distinct, digest, safeLabel, id, ensure, page } from './common.mjs'
 
+// Citation IDs in existing handoff packets include these original scope keys.
+// Keep the persisted keys stable when changing the labels shown to readers.
+const scopeLabels = {
+  静态读取: 'Static inspection',
+  本轮授权盘点: 'Authorized inventory',
+  项目声明: 'Project documentation',
+  显式登记: 'Explicit record',
+}
+
 export function describe(snap, graph, state, t) {
   const sourceMap = new Map()
-  const cite = (locator, kind = 'code', scope = '静态读取') => {
+  const cite = (locator, kind = 'code', scopeKey = '静态读取') => {
     const version = graph.nodes[locator]?.hash || snap.snapshot_id
-    const id = 'src-' + digest([locator, version, scope]).slice(0, 16)
-    sourceMap.set(id, { id, kind, locator, version, scope })
+    const id = 'src-' + digest([locator, version, scopeKey]).slice(0, 16)
+    sourceMap.set(id, { id, kind, locator, version, scope: scopeLabels[scopeKey] })
     return id
   }
   const chapters = []
@@ -18,14 +27,14 @@ export function describe(snap, graph, state, t) {
       id,
       topic,
       state: summary ? level : 'unknown',
-      summary: summary || '暂无已核实材料，需补查',
+      summary: summary || 'No verified material yet.',
       source_ids: distinct(refs),
     })
   }
   const fileNames = Object.keys(graph.nodes)
   const select = (regex) => fileNames.filter((p) => regex.test(p))
   const refs = (list, kind) => list.slice(0, 8).map((p) => cite(p, kind))
-  const describePaths = (a, n = 6) => a.slice(0, n).join('、') + (a.length > n ? ' 等 ' + a.length + ' 项' : '')
+  const describePaths = (a, n = 6) => a.slice(0, n).join(', ') + (a.length > n ? ' and others (' + a.length + ' total)' : '')
   const intro = graph.docs.find((d) => /^readme\.md$/i.test(d.path)) || graph.docs.find((d) => d.purpose)
   const about = Object.fromEntries(
     facts(state, graph)
@@ -37,7 +46,7 @@ export function describe(snap, graph, state, t) {
     manifest = JSON.parse(snap.files.find((f) => f.rel === 'package.json')?.content)
   } catch {}
   const purpose =
-    about.purpose?.text || intro?.purpose || safeLabel(manifest?.description) || intro?.title || '用途尚未核实'
+    about.purpose?.text || intro?.purpose || safeLabel(manifest?.description) || intro?.title || 'Purpose unverified'
   const src = cite('inventory:' + snap.snapshot_id, 'derived', '本轮授权盘点')
   const primary = intro
     ? [cite(intro.path, 'document', '项目声明')]
@@ -46,23 +55,23 @@ export function describe(snap, graph, state, t) {
       : [src]
   const approved = (key) => cite('decision:' + about[key].id, 'user', '显式登记')
   chapter(
-    '目的与边界',
+    'Purpose and scope',
     purpose,
     about.purpose ? [approved('purpose')] : primary,
-    about.purpose ? 'confirmed' : purpose === '用途尚未核实' ? 'unknown' : 'inferred'
+    about.purpose ? 'confirmed' : purpose === 'Purpose unverified' ? 'unknown' : 'inferred'
   )
   const domain = select(/(schema|models?|types?|validation|rules?|specs?|terms?)[./\\]/i)
   chapter(
-    '术语与规则',
+    'Terminology and rules',
     about.rules?.text || describePaths(domain),
     about.rules ? [approved('rules')] : refs(domain)
   )
   const modules = distinct(fileNames.filter((p) => p.includes('/')).map((p) => p.split('/')[0]))
   const architecture =
     about.architecture?.text ||
-    '模块 ' + (describePaths(modules, 10) || '根目录') + '，' + graph.edges.length + ' 条已登记关系'
+    'Modules include ' + (describePaths(modules, 10) || 'repository root') + ', ' + graph.edges.length + ' recorded relationships'
   chapter(
-    '系统架构',
+    'Architecture',
     architecture,
     about.architecture ? [approved('architecture')] : [src],
     about.architecture ? 'confirmed' : 'partial'
@@ -72,8 +81,8 @@ export function describe(snap, graph, state, t) {
   )
   const scripts = Object.keys(manifest?.scripts || {}).filter((k) => /^[a-z:-]+$/i.test(k))
   chapter(
-    '构建与启动',
-    describePaths(inputs) + (scripts.length ? '。已声明脚本 ' + describePaths(scripts) : ''),
+    'Build and startup',
+    describePaths(inputs) + (scripts.length ? '. Declared scripts include ' + describePaths(scripts) : ''),
     refs(inputs)
   )
 
@@ -103,19 +112,19 @@ export function describe(snap, graph, state, t) {
     }
     if (chains.length >= 5) break
   }
-  if (!chains.length) chains.push('尚无明确的静态流程，需补充运行依据')
+  if (!chains.length) chains.push('No static flow identified. Check runtime evidence.')
   chapter(
-    '核心流程',
-    about.flow?.text || '文件依赖示例，未证明实际执行顺序。' + chains[0],
+    'Core workflow',
+    about.flow?.text || 'Example dependency chain. Execution order is unverified. ' + chains[0],
     about.flow ? [approved('flow')] : refs(chainRefs),
     'partial'
   )
   const data = select(/(?:sql|storage|repository|migrat|data|cache|db[./]|\.proto)/i)
-  chapter('数据生命周期', about.data?.text || describePaths(data), about.data ? [approved('data')] : refs(data))
+  chapter('Data lifecycle', about.data?.text || describePaths(data), about.data ? [approved('data')] : refs(data))
   const routes = graph.symbols.filter((s) => s.type === 'route')
   const contracts = graph.edges.filter((e) => e.type === 'contract' || e.type === 'route')
   chapter(
-    '外部契约',
+    'External contracts',
     about.contracts?.text ||
       describePaths([...routes.map((s) => s.name), ...contracts.map((e) => e.reason)].filter(Boolean)),
     about.contracts
@@ -124,48 +133,48 @@ export function describe(snap, graph, state, t) {
     'partial'
   )
   const config = select(/config|\.ya?ml$|toml$|package(-lock)?\.json$|\.ini$/i)
-  chapter('配置与环境', describePaths(config) || '运行环境未核实', refs(config, 'config'), 'partial')
+  chapter('Configuration and environment', describePaths(config) || 'Runtime unverified', refs(config, 'config'), 'partial')
   const tests = fileNames.filter((p) => graph.nodes[p].test)
   chapter(
-    '测试与发布',
-    tests.length ? '测试候选 ' + describePaths(tests) + '。候选关系不能证明已执行。' : null,
+    'Testing and release',
+    tests.length ? 'Test candidates include ' + describePaths(tests) + '. Execution is unverified.' : null,
     refs(tests, 'test'),
     'partial'
   )
   const decisions = select(/changelog|decisions?|adr[-./]|work_log|handoff|history/i)
   chapter(
-    '决策与沿革',
+    'Decisions and history',
     t?.decisions?.at(-1) || describePaths(decisions),
     [...refs(decisions, 'document'), ...(t?.decisions?.length ? [cite(t.task_id, 'history')] : [])],
     'partial'
   )
   const rules = select(/agents\.md|contributing|security|risk/i)
   chapter(
-    '风险与禁区',
-    t?.constraints?.join('。') || describePaths(rules) || '尚未核准写入边界',
+    'Risks and restrictions',
+    t?.constraints?.join('. ') || describePaths(rules) || 'Write scope unconfirmed',
     [...refs(rules, 'document'), ...(t ? [cite(t.task_id, 'history')] : [])],
     'partial'
   )
   const dirty = snap.git ? distinct([...snap.git.staged, ...snap.git.unstaged, ...snap.git.untracked]) : []
   chapter(
-    '当前工作',
+    'Current work',
     t
-      ? t.goal + '。下一步 ' + t.next
+      ? t.goal + '. Next step — ' + t.next
       : dirty.length
-        ? '未归属的工作区差异 ' + describePaths(dirty)
-        : '尚未选择明确任务',
+        ? 'Unattributed workspace changes in ' + describePaths(dirty)
+        : 'No task selected',
     t ? [cite(t.task_id, 'history')] : [src],
     t ? 'confirmed' : 'partial'
   )
   chapter(
-    '证据与缺口',
-    '发现 ' +
+    'Evidence and gaps',
+    'Found ' +
       fileNames.length +
-      ' 个对象，' +
+      ' objects, ' +
       graph.gaps.length +
-      ' 个解析或覆盖缺口，排除 ' +
+      ' analysis gaps and ' +
       snap.excluded.length +
-      ' 个目录。外部声明及历史动机需单独核实。',
+      ' excluded directories. Verify external claims and historical intent separately.',
     [src],
     'partial'
   )
@@ -173,7 +182,7 @@ export function describe(snap, graph, state, t) {
     project: {
       purpose,
       boundary:
-        about.boundary?.text || '授权根 ' + path.basename(state?.root || '.') + '，静态资料不授予执行权限',
+        about.boundary?.text || 'Authorized root ' + path.basename(state?.root || '.') + '. Static material does not authorize execution.',
       architecture,
       chains,
       chapters,
@@ -194,7 +203,7 @@ export function resumePacket(env, state, task, snap, g, result) {
       kind: 'user',
       locator: task.task_id,
       version: String(item.rev),
-      scope: '用户登记的约束或决定',
+      scope: 'User-recorded constraint or decision',
     })
   for (const e of evidence)
     sources.push({ id: e.id, kind: 'history', locator: e.id, version: e.snapshot_id, scope: e.method })
@@ -239,7 +248,7 @@ export function resumePacket(env, state, task, snap, g, result) {
     (task.writerBinding ?? null) === (env.writerBinding ?? null) &&
     task.until > Date.now() &&
     !task.offer
-  const next = task?.next || '先核对项目、修改边界与未归属的变化，再选择任务。'
+  const next = task?.next || 'Check the project, edit boundaries and unattributed changes before selecting a task.'
   const graphBasis = result.basis_id
   const risk = result.open_risks
   const seq = state.seq
@@ -304,7 +313,7 @@ export function resumePacket(env, state, task, snap, g, result) {
     knowledge: knowledgeSummary(state),
     instructions: instructions.map(({ rev: _rev, ...q }) => q),
     work: {
-      goal: task?.goal || '调查当前项目',
+      goal: task?.goal || 'Inspect the current project',
       acceptance: task?.criteria || [],
       done: distinct(task?.done || []),
       in_progress: distinct(task?.notes || []),
@@ -379,10 +388,10 @@ export function resumePacket(env, state, task, snap, g, result) {
             ...cp.gaps,
             ...(state.origin?.gaps || []),
             ...(state.latest_capture && state.last_checkpoint !== state.latest_capture
-              ? ['较新采集未完整，默认使用最近可用工作层 ' + state.last_checkpoint]
+              ? ['The latest capture was incomplete. Using working snapshot ' + state.last_checkpoint]
               : []),
           ])
-        : ['当前没有可恢复的检查点'],
+        : ['No recoverable checkpoint is available.'],
     },
     operations: Object.values(state.effects).map((x) => ({
       op_id: x.op_id,
@@ -390,7 +399,7 @@ export function resumePacket(env, state, task, snap, g, result) {
       status: x.state,
       description: x.description,
       query_key: x.effect_key,
-      safe_next: '先核实操作回执和实际状态',
+      safe_next: 'Verify the receipt and actual state first.',
     })),
     readiness: {
       understanding: 'partial',
@@ -472,7 +481,7 @@ export function resumePacket(env, state, task, snap, g, result) {
       environment: 'local',
       content_ref: state.graph_ref || g.snapshot_id,
       basis_id: graphBasis,
-      scope: '工作目录静态复查',
+      scope: 'Static review of the working directory',
       source_subjects: [],
     },
     authority_ref: env.policyHash,
@@ -502,7 +511,7 @@ export function resumePacket(env, state, task, snap, g, result) {
       subject_id: g.snapshot_id,
       action: 'inspect',
       authorization: env.mode === 'demo' ? 'simulation_only' : 'limited',
-      scope: '工作目录静态复查',
+      scope: 'Static review of the working directory',
       validation: result.status,
       integration: 'not_applicable',
       delivery: 'not_requested',
@@ -519,13 +528,13 @@ export function resumePacket(env, state, task, snap, g, result) {
     })),
     risk_scope: {
       assessment: 'not_checked',
-      scope: '静态工程分析',
+      scope: 'Static project analysis',
       residual_ids: risk.map((r) => r.id),
       critical_unknown: critical,
       evidence_refs: [],
-      check_limit: '业务与生产安全需要独立核验',
+      check_limit: 'Operational and production safety require separate verification.',
       owner: task?.owner || null,
-      review_trigger: '实际合入前',
+      review_trigger: 'Before merging',
     },
   }
   return data
@@ -576,12 +585,12 @@ const pageable = [
   'sources',
 ]
 function packetField(packet, field) {
-  ensure(pageable.includes(field), 'INVALID_INPUT', '无法读取该接手字段')
+  ensure(pageable.includes(field), 'INVALID_INPUT', 'This handoff field is unavailable.')
   const [top, sub] = field.split('.')
   return sub ? [packet[top], sub] : [packet, top]
 }
 export function packetPage(packet, a) {
-  ensure(a.view === packet.view_id, 'STALE_REVISION', '接手内容已变化，请再次 resume')
+  ensure(a.view === packet.view_id, 'STALE_REVISION', 'The handoff changed. Call resume again.')
   const [obj, key] = packetField(packet, a.field)
   return { view: packet.view_id, section: 'packet', field: a.field, ...page(obj[key], a.offset, a.limit) }
 }
@@ -605,7 +614,7 @@ export function compactPacket(packet) {
   if (packet.paging.more.length) {
     packet.paging.cursor = packet.view_id
     packet.readiness.risks.push(
-      '存在后续内容，使用 read 的 section=packet、field 和 view=paging.cursor 从 offset=0 逐页读取'
+      'More pages are available. Call read with section=packet, field, view=paging.cursor and offset=0, then follow next.'
     )
     if (packet.paging.more.includes('readiness.must_read') || packet.paging.more.includes('instructions'))
       packet.readiness.continuation = 'inspect'

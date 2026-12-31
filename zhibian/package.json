@@ -2,7 +2,7 @@
   "name": "zhibian-mcp",
   "version": "1.3.0",
   "type": "module",
-  "description": "知变 · Local MCP project analysis, handoff and verifiable recovery",
+  "description": "Trace code changes, find affected tests and verify agent handoffs with a local MCP server.",
   "license": "MIT",
   "keywords": [
     "mcp",

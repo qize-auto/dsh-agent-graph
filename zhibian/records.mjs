@@ -103,7 +103,7 @@ export function makeRecord(s, t, a, env, g, options = {}) {
       expected: a.expected || t.goal,
       limits: distinct([
         ...t.constraints,
-        options.observed ? '现场观察，登记者与实际修改人分别核实' : '限本机工程外记录及隔离候选',
+        options.observed ? 'Verify the observer and the editor independently' : 'Local external records and isolated candidates only',
       ]),
     },
     target: {
@@ -122,7 +122,7 @@ export function makeRecord(s, t, a, env, g, options = {}) {
       result: options.objectResult || 'applied',
     })),
     operational_outcome: options.outcome || 'recorded',
-    confirmation_scope: options.scope || '本地观察与事实登记，实际作者未独立核实',
+    confirmation_scope: options.scope || 'Local observation. Authorship has not been independently verified.',
     impact: {
       root_refs: change?.roots || [],
       dependents: distinct(opened.map((x) => x.object)),
@@ -136,13 +136,13 @@ export function makeRecord(s, t, a, env, g, options = {}) {
       method: e.method,
       result: e.revoked || e.invalidated ? 'invalidated' : e.result === 'note' ? 'unknown' : e.result,
       artifact_ref: e.id,
-      limit: '登记证据 ' + e.environment,
+      limit: 'Recorded evidence ' + e.environment,
     })),
     security: {
       assessment: known.length ? 'findings' : 'not_checked',
-      scope: '已登记的工作单及环境',
-      method: '问题记录关联',
-      limits: '未执行全面安全审查',
+      scope: 'Registered task and environment',
+      method: 'Associated issue',
+      limits: 'No comprehensive security review performed',
       evidence_ids: [],
       finding_ids: known,
     },
@@ -154,7 +154,7 @@ export function makeRecord(s, t, a, env, g, options = {}) {
       severity: r.severity,
       scope: r.scope,
       owner: r.owner,
-      due_or_trigger: r.due || '下次交付前',
+      due_or_trigger: r.due || 'Before the next delivery',
       next_action: r.next,
       proof_refs: r.proof_refs,
     })),
@@ -167,17 +167,17 @@ export function makeRecord(s, t, a, env, g, options = {}) {
             consumer_check: retire.consumer_check || 'pending',
             residual_data: retire.data || 'unknown',
             approved_by: 'unknown',
-            effective_scope: retire.scope || '本地现场',
-            restore_conditions: retire.restore_conditions || '核对原清单并在隔离目录演练',
+            effective_scope: retire.scope || 'Local workspace',
+            restore_conditions: retire.restore_conditions || 'Verify the original manifest and rehearse in an isolated directory',
           }
         : null,
     recovery: {
       before_manifest: cp?.manifest || null,
       after_manifest: after?.manifest || null,
       data_checkpoint: a.data_checkpoint || 'unknown',
-      prerequisites: ['外置账本及授权内容对象'],
-      procedure: a.rollback || 'recover preview 后恢复到隔离副本',
-      stop_if: '清单缺失、内容不符或范围未核实',
+      prerequisites: ['External ledger and authorized objects'],
+      procedure: a.rollback || 'Preview with recover before restoring an isolated copy',
+      stop_if: 'Missing manifest, mismatched content or unverified scope',
       drill_ref: null,
       classification: cp ? 'available_unverified' : 'reference_only',
     },
@@ -207,7 +207,7 @@ export function trace(l, a) {
     ensure(
       r.seq === e.seq && e.op_id === r.op_id && r.previous_event_digest === e.previous,
       'INTEGRITY',
-      '标准记录与原事件不符'
+      'The standard record differs from the original event.'
     )
     return r
   })
@@ -215,12 +215,12 @@ export function trace(l, a) {
 }
 export function amend(l, s, t, a, env, g) {
   required(a.reason, 'reason')
-  ensure(t, 'UNKNOWN_TASK', '请选择所属工作单')
+  ensure(t, 'UNKNOWN_TASK', 'Select the owning task.')
   if (a.action === 'adopt') {
     ensure(
       env.admin && env.authenticated && person(env, t.owner) && person(env, t.owner) !== env.person,
       'ACCESS_DENIED',
-      '受保护原件须由独立协调者授权'
+      'Protected originals require authorization from an independent coordinator.'
     )
     const cp = s.checkpoints[a.checkpoint_id]
     ensure(
@@ -233,10 +233,10 @@ export function amend(l, s, t, a, env, g) {
         a.lease_epoch === t.epoch &&
         active(t),
       'STALE_REVISION',
-      '请核对持有人和最新内容清单'
+      'Check the current holder and latest manifest.'
     )
     const paths = distinct(a.paths || [])
-    ensure(paths.length, 'INVALID_INPUT', '请选择要使用的普通文件')
+    ensure(paths.length, 'INVALID_INPUT', 'Select regular files to use.')
     checkScope(s, t, paths)
     const saved = new Map(l.json(cp.manifest).layers.working.map((x) => [x.path, x.hash]))
     const files = paths.map((p) => {
@@ -246,7 +246,7 @@ export function amend(l, s, t, a, env, g) {
           g.nodes[p]?.scope === 'text' &&
           saved.get(p) === g.nodes[p].hash,
         'PROTECTED_WRITE',
-        '原件不在该工作单的可用清单内'
+        'The original is missing from the task manifest.'
       )
       l.get(saved.get(p))
       return { path: p, hash: saved.get(p) }
@@ -276,9 +276,9 @@ export function amend(l, s, t, a, env, g) {
     ensure(
       c && a.paths?.length && a.basis && s.current === g.snapshot_id,
       'STALE_REVISION',
-      '核实当前版本及原始差异'
+      'Verify the current revision and original changes.'
     )
-    ensure(['pre_existing', 'shared', 'current'].includes(a.origin), 'INVALID_INPUT', '请注明归属')
+    ensure(['pre_existing', 'shared', 'current'].includes(a.origin), 'INVALID_INPUT', 'Specify the origin of this change.')
     for (const path of distinct(a.paths)) {
       const req = Object.values(s.obligations).find(
         (x) => x.task === t.task_id && x.object === path && x.claim === 'scope_exception'
@@ -286,7 +286,7 @@ export function amend(l, s, t, a, env, g) {
       ensure(
         req?.remaining.some((x) => x.change === c.id),
         'UNKNOWN_REQUIREMENT',
-        '当前差异无相应越界记录'
+        'No scope exception matches this change.'
       )
       req.remaining = req.remaining.filter((x) => x.change !== c.id)
       req.proofs.push(a.op_id)
@@ -297,10 +297,10 @@ export function amend(l, s, t, a, env, g) {
     invalidateReviews(s)
     return { attributed: a.paths, origin: a.origin, delta: c.id }
   }
-  ensure(a.action === 'correct', 'INVALID_INPUT', '未知核查操作')
+  ensure(a.action === 'correct', 'INVALID_INPUT', 'Unknown audit action.')
   required(a.lookup_op, 'lookup_op')
   const prior = trace(l, { lookup_op: a.lookup_op, task_id: t.task_id }).records[0]
-  ensure(prior, 'UNKNOWN_EVENT', '找不到对应变更单')
+  ensure(prior, 'UNKNOWN_EVENT', 'Change record not found.')
   const record = makeRecord(s, t, a, env, g, {
     prior,
     type: 'correction',
@@ -346,7 +346,7 @@ export function registerRetirements(s, t, delta, beforeGraph, checkpoint, featur
 }
 export function confirmRetirement(s, t, a, answer, env, g, l) {
   if (a.action !== 'pass' || a.requirement !== 'confirm_removal') return
-  ensure(a.paths.length === 1, 'MISSING_RETIREMENT', '删除须逐对象确认版本、消费者和数据处置')
+  ensure(a.paths.length === 1, 'MISSING_RETIREMENT', 'Verify each removal separately, including version, consumers and data handling.')
   const path = a.paths[0]
   const evidence = s.evidence[answer.evidence_id]
   const requirement = s.obligations[evidence.requirements[0]]
@@ -358,9 +358,9 @@ export function confirmRetirement(s, t, a, answer, env, g, l) {
   ensure(
     r?.last_good && a.retirement.last_good === r.last_good,
     'WRONG_BASELINE',
-    '请按 read/retirements 核对删除前保存的原件摘要'
+    'Check the saved original digest using read with section retirements.'
   )
-  ensure(l.get(r.last_good).length >= 0, 'INTEGRITY', '原件缺失')
+  ensure(l.get(r.last_good).length >= 0, 'INTEGRITY', 'Original content missing')
   const cp = s.checkpoints[r.before_checkpoint]
   r.confirmation = answer.evidence_id
   r.retirement = a.retirement
@@ -392,7 +392,7 @@ export function confirmRetirement(s, t, a, answer, env, g, l) {
       roots: [path],
       before: r.before,
     },
-    scope: '本机登记的退役复核，批准和正式下线仍须独立核实',
+    scope: 'Local removal review. Verify approval and actual retirement separately.',
   })
   l.attach(record)
   answer.feature_id = r.feature_id

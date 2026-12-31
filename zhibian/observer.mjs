@@ -14,14 +14,14 @@ export async function observe(api, settings, emit = () => {}) {
       Number.isSafeInteger(rounds) &&
       rounds >= 0,
     'INVALID_INPUT',
-    '观察间隔为 100 到 3600000 毫秒，轮数为非负整数'
+    'Set the interval to 100–3,600,000 ms and rounds to a nonnegative integer.'
   )
   const state = await api.call('resume', { task_id })
   const { project_id } = state.identity
   ensure(
     state.readiness.holder === api.env.actor && api.env.mode === 'local',
     'NOT_OWNER',
-    '仅限当前有效持有人显式运行'
+    'Only the current lease holder can start observation.'
   )
   const epoch = state.versions.lease_epoch
   let rev = state.versions.task_rev

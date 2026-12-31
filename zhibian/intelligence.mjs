@@ -105,7 +105,7 @@ export function testCases(graph, state = {}, task = null) {
 export function flow(graph, snap, path) {
   const file = projectPath(path)
   const source = snap.files.find((x) => x.rel === file)
-  ensure(source?.scope === 'text', 'OUT_OF_SCOPE', '请选择授权文本')
+  ensure(source?.scope === 'text', 'OUT_OF_SCOPE', 'Select an authorized text file.')
   const lines = source.content.split(/\r?\n/)
   const symbols = graph.symbols.filter((x) => x.path === file)
   const definitions = symbols

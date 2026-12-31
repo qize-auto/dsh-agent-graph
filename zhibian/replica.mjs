@@ -11,18 +11,18 @@ const format = 'zhibian.replica/1'
 
 export function createKey(file) {
   required(file, '--out')
-  ensure(file.toLowerCase().endsWith('.key') && !fs.existsSync(file), 'EXISTS', '请使用未占用的 .key 文件名')
+  ensure(file.toLowerCase().endsWith('.key') && !fs.existsSync(file), 'EXISTS', 'Choose an unused .key filename.')
   fs.writeFileSync(file, randomBytes(32), { mode: 0o600, flag: 'wx', flush: true })
   return { file: path.resolve(file), scope: 'replica_decryption_key' }
 }
 function disjoint(a, b) {
-  ensure(!inside(a, b) && !inside(b, a), 'OUT_OF_SCOPE', '恢复密钥、介质、工程、备份及输出位置必须互相分离')
+  ensure(!inside(a, b) && !inside(b, a), 'OUT_OF_SCOPE', 'Keep the key, media, project, backup and output locations separate.')
 }
 function keyMaterial(settings, dir) {
   const file = canonicalPath(required(settings.key, '--key'))
   disjoint(dir, file)
   const st = fs.lstatSync(file)
-  ensure(st.isFile() && st.nlink === 1 && st.size === 32, 'UNLOCK_FAILED', '需要原副本密钥')
+  ensure(st.isFile() && st.nlink === 1 && st.size === 32, 'UNLOCK_FAILED', 'The original replica key is required.')
   return fs.readFileSync(file)
 }
 function protect(key, aad, bytes) {
@@ -39,7 +39,7 @@ function unprotect(key, aad, bytes) {
     decipher.setAuthTag(raw.subarray(-16))
     return Buffer.concat([decipher.update(raw.subarray(12, -16)), decipher.final()])
   } catch {
-    throw new Problem('UNLOCK_FAILED', '副本密钥不可用，或密文与清单不符')
+    throw new Problem('UNLOCK_FAILED', 'The replica key is unavailable or the encrypted data differs from the manifest.')
   }
 }
 function store(settings, initial, fn) {
@@ -53,14 +53,14 @@ function store(settings, initial, fn) {
   const file = path.join(dir, 'replica.sqlite')
   const exists = fs.existsSync(file)
   if (!exists) {
-    ensure(initial, 'MISSING_REPLICA', '未找到副本')
+    ensure(initial, 'MISSING_REPLICA', 'Replica not found.')
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { mode: 0o700 })
-    ensure(fs.readdirSync(dir).length === 0, 'EXISTS', '副本库首次使用需为空目录')
+    ensure(fs.readdirSync(dir).length === 0, 'EXISTS', 'Use an empty directory for a new replica.')
   }
   for (const suffix of ['', '-journal', '-shm', '-wal']) {
     try {
       const st = fs.lstatSync(file + suffix)
-      ensure(st.isFile() && st.nlink === 1, 'OUT_OF_SCOPE', '拒绝链接或异常副本文件')
+      ensure(st.isFile() && st.nlink === 1, 'OUT_OF_SCOPE', 'Replica links and irregular files are not supported.')
     } catch (e) {
       if (e.code !== 'ENOENT') throw e
     }
@@ -82,14 +82,14 @@ function store(settings, initial, fn) {
     const header = JSON.parse(
       unprotect(key, 'lineage', db.prepare('SELECT body FROM meta WHERE id=1').get().body)
     )
-    ensure(header.format === format, 'INTEGRITY', '未知副本格式')
+    ensure(header.format === format, 'INTEGRITY', 'Unknown replica format.')
     if (initial)
       ensure(
         header.project_id === initial.project_id &&
           header.workspace_id === initial.workspace_id &&
           header.authority === initial.authority,
         'WRONG_PROJECT',
-        '拒绝混合来自不同工程、工作区或权限域的备份'
+        'Backups from different projects, workspaces or access domains cannot share a replica.'
       )
     operator(header, settings, dir)
     if (initial)
@@ -117,14 +117,14 @@ function manifest(ctx, id, bytes) {
       value.backup.workspace_id === ctx.header.workspace_id &&
       value.blocks.length === Math.ceil(value.backup.bytes / blockSize),
     'INTEGRITY',
-    '备份目录与原件摘要不符'
+    'The backup directory differs from the original digest.'
   )
   return value
 }
 function verifyPart(ctx, id, i, expected, visitor) {
   function verified(row) {
     const chunk = unprotect(ctx.key, 'block ' + id + ' ' + i, row.body)
-    ensure(digest(chunk) === expected, 'INTEGRITY', '副本内容摘要不匹配', { block: i })
+    ensure(digest(chunk) === expected, 'INTEGRITY', 'Replica content digest mismatch.', { block: i })
     return chunk
   }
   const primary = ctx.load.get(id, i)
@@ -160,7 +160,7 @@ function checkAll(ctx, id, index, visitor = () => {}) {
     ensure(
       hash.digest('hex') === index.backup.sha256 && size === index.backup.bytes,
       'INTEGRITY',
-      '副本未能还原出原始数据库'
+      'The replica could not restore the original database.'
     )
   return missing
 }
@@ -196,17 +196,17 @@ export const replicaStatus = (settings) => store(settings, null, (ctx) => status
 function readBlock(fd, size, i) {
   const start = i * blockSize
   const bytes = Buffer.alloc(Math.min(size - start, blockSize))
-  ensure(fs.readSync(fd, bytes, 0, bytes.length, start) === bytes.length, 'INTEGRITY', '源归档发生变化')
+  ensure(fs.readSync(fd, bytes, 0, bytes.length, start) === bytes.length, 'INTEGRITY', 'The source archive changed.')
   return bytes
 }
 export function replicate(settings) {
   const id = required(settings.manifest, '--manifest')
   const checked = useBackup('verify', settings)
   const limit = Number(settings.maxChunks ?? settings['max-chunks'] ?? 128)
-  ensure(Number.isSafeInteger(limit) && limit > 0 && limit <= 4096, 'INVALID_INPUT', '每次传输限 1 到 4096 块')
+  ensure(Number.isSafeInteger(limit) && limit > 0 && limit <= 4096, 'INVALID_INPUT', 'Transfer between 1 and 4,096 chunks at a time.')
   const dir = canonicalPath(settings.archive)
   const backup = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'))
-  ensure(digest(backup) === id, 'INTEGRITY', '备份清单不一致')
+  ensure(digest(backup) === id, 'INTEGRITY', 'Inconsistent backup manifest.')
   const source = new Ledger(dir, false, true)
   const fd = fs.openSync(path.join(dir, 'zhibian.sqlite'), 'r')
   try {
@@ -227,7 +227,7 @@ export function replicate(settings) {
           ensure(
             ancestor.events <= checked.events && row?.hash === ancestor.head,
             'DIVERGENT_HISTORY',
-            '拒绝过期历史或分叉事件链'
+            'Stale or divergent event history.'
           )
         }
         const blocks = []
@@ -255,7 +255,7 @@ export function replicate(settings) {
           repair = true
         }
         const bytes = readBlock(fd, backup.bytes, i)
-        ensure(digest(bytes) === index.blocks[i], 'INTEGRITY', '读取期间原始数据被修改')
+        ensure(digest(bytes) === index.blocks[i], 'INTEGRITY', 'The source changed during readback.')
         const sealed = protect(key, 'block ' + id + ' ' + i, bytes)
         if (repair) {
           db.prepare('INSERT INTO repairs(snapshot,ordinal,body) VALUES (?,?,?)').run(id, i, sealed)
@@ -265,7 +265,7 @@ export function replicate(settings) {
       }
       const result = status(ctx)
       const current = result.snapshots.find((x) => x.manifest === id)
-      ensure(current, 'INTEGRITY', '当前副本未通过核对')
+      ensure(current, 'INTEGRITY', 'Replica verification failed.')
       return { ...result, manifest: id, written, repaired, remaining: current.missing }
     })
   } finally {
@@ -277,15 +277,15 @@ export function replicate(settings) {
 export function receive(settings) {
   const id = required(settings.manifest, '--manifest')
   const target = canonicalPath(required(settings.out, '--out'))
-  ensure(!fs.existsSync(target), 'EXISTS', '请使用新的还原目录')
+  ensure(!fs.existsSync(target), 'EXISTS', 'Choose a new restore directory.')
   return store(settings, null, (ctx) => {
     disjoint(target, ctx.dir)
     disjoint(target, ctx.header.root)
     disjoint(target, canonicalPath(settings.key))
     const entry = ctx.db.prepare('SELECT body FROM copies WHERE snapshot=?').get(id)
-    ensure(entry, 'MISSING_REPLICA', '无此快照')
+    ensure(entry, 'MISSING_REPLICA', 'Snapshot not found.')
     const index = manifest(ctx, id, entry.body)
-    ensure(!checkAll(ctx, id, index), 'INCOMPLETE', '副本仍有待传输分块')
+    ensure(!checkAll(ctx, id, index), 'INCOMPLETE', 'Some replica chunks still need to be transferred.')
     const stage = fs.mkdtempSync(path.join(path.dirname(target), '.zhibian-restore-'))
     try {
       const file = path.join(stage, 'zhibian.sqlite')
@@ -294,7 +294,7 @@ export function receive(settings) {
         ensure(
           !checkAll(ctx, id, index, (chunk) => fs.writeFileSync(fd, chunk)),
           'INCOMPLETE',
-          '输出时存在缺失分块'
+          'Chunks are missing from the output.'
         )
         fs.fsyncSync(fd)
       } finally {
@@ -306,7 +306,7 @@ export function receive(settings) {
         flush: true,
       })
       const verified = useBackup('verify', { ...settings, archive: stage })
-      ensure(!fs.existsSync(target), 'EXISTS', '目标已在恢复期间被占用')
+      ensure(!fs.existsSync(target), 'EXISTS', 'The destination was occupied during recovery.')
       fs.renameSync(stage, target)
       return { ...verified, out: target }
     } catch (e) {
