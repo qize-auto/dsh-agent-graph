@@ -32,6 +32,7 @@
 .\zhibian.cmd init --root "D:\Work\Example" --identity editor-a --register
 .\zhibian.cmd projects
 .\zhibian.cmd status --root "D:\Work\Example"
+.\zhibian.cmd diff-impact --root "D:\Work\Example" [--base origin/main]
 .\zhibian.cmd run-tests --root "D:\Work\Example" --cmd "npm test" --identity editor-a
 .\zhibian.cmd inspect "D:\Work\Example"
 .\zhibian.cmd config --root "D:\Work\Example" --identity editor-a --mode local

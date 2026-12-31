@@ -267,6 +267,30 @@ const DEFAULT_FOCUS_STOPWORDS = new Set([
   'handlers',
   'controller',
   'controllers',
+  'and',
+  'for',
+  'the',
+  'with',
+  'from',
+  'into',
+  'base',
+  'data',
+  'live',
+  'new',
+  'old',
+  'get',
+  'set',
+  'run',
+  'use',
+  'all',
+  'one',
+  'two',
+  'raw',
+  'item',
+  'items',
+  'list',
+  'info',
+  'status',
 ])
 
 export function detectRuntimeBlindSpots(graph, paths) {
@@ -305,14 +329,19 @@ export function detectRuntimeBlindSpots(graph, paths) {
   }
   return spots
 }
+function splitIdentifiers(text) {
+  return String(text || '')
+    .replace(/\.[^./]+$/, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+    .split(/[^a-zA-Z0-9]+/)
+    .map((w) => w.toLowerCase())
+    .filter((w) => w.length >= 3)
+}
 function extractRootTokens(roots, extraStopwords = []) {
   const stopwords = new Set(DEFAULT_FOCUS_STOPWORDS)
   for (const w of extraStopwords || []) stopwords.add(String(w).toLowerCase())
-  const splitTokens = (text) =>
-    text
-      .split(/[/_.\-]+/)
-      .map((w) => w.toLowerCase())
-      .filter((w) => w.length >= 3 && !stopwords.has(w))
+  const splitTokens = (text) => splitIdentifiers(text).filter((w) => !stopwords.has(w))
   const tokens = new Set()
   for (const r of roots) {
     const parts = r.replace(/\.[^.]+$/, '').split('/')
@@ -325,6 +354,7 @@ function extractRootTokens(roots, extraStopwords = []) {
 function focusDownstream(graph, index, roots, downstream, options = {}) {
   const rootSet = new Set(roots)
   const rootTokens = extractRootTokens(roots, options.focusStopwords)
+  const rootTokenList = [...rootTokens]
   const hubs = new Set()
   for (const p of Object.keys(graph.nodes)) {
     if (rootSet.has(p)) continue
@@ -338,12 +368,22 @@ function focusDownstream(graph, index, roots, downstream, options = {}) {
       .map((d) => d.path)
   )
   const tokenMatch = (p) => {
-    const lower = p.toLowerCase()
-    for (const tok of rootTokens) if (lower.includes(tok)) return true
+    if (!rootTokenList.length) return false
+    const words = splitIdentifiers(p)
+    for (const w of words) {
+      if (rootTokens.has(w)) return true
+      if (w.length >= 4) {
+        for (const tok of rootTokenList) {
+          if (tok.length >= 4 && (w.startsWith(tok) || tok.startsWith(w))) return true
+        }
+      }
+    }
     return false
   }
   const focused = []
   for (const d of downstream) {
+    const isMentionOnly = !d.hard && d.causes.length > 0 && d.causes.every((c) => c.type === 'mention')
+    if (isMentionOnly) continue
     const hasContractOrRoute = d.causes.some((c) => c.type === 'route' || c.type === 'contract')
     if (d.distance === 1) {
       focused.push({ path: d.path, distance: d.distance, hard: d.hard, tier: 'direct', via: d.via })

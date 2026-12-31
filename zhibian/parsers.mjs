@@ -88,30 +88,6 @@ function jsRecord(f) {
     rec.error = { line: s.getLineAndCharacterOfPosition(s.parseDiagnostics[0].start || 0).line + 1 }
   const strConsts = new Map()
   const clientBases = new Map()
-  const collectBases = (n) => {
-    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
-      const idName = n.name.text
-      if (isString(n.initializer) && n.initializer.text.length < 256 && n.initializer.text.includes('/')) {
-        strConsts.set(idName, n.initializer.text)
-      } else if (ts.isCallExpression(n.initializer)) {
-        const callee = n.initializer.expression.getText(s)
-        if (/(?:^|\.)(?:axios|ky|ofetch|api)\.create$/i.test(callee) && n.initializer.arguments[0] && ts.isObjectLiteralExpression(n.initializer.arguments[0])) {
-          for (const prop of n.initializer.arguments[0].properties) {
-            if (ts.isPropertyAssignment(prop) && /^(?:baseURL|prefixUrl|baseUrl)$/i.test(prop.name.getText(s).replace(/^['"]|['"]$/g, ''))) {
-              const val = isString(prop.initializer)
-                ? prop.initializer.text
-                : ts.isIdentifier(prop.initializer)
-                  ? strConsts.get(prop.initializer.text) || ''
-                  : ''
-              if (val && val.includes('/')) clientBases.set(idName, val)
-            }
-          }
-        }
-      }
-    }
-    ts.forEachChild(n, collectBases)
-  }
-  collectBases(s)
   const extractUrlExpr = (n) => {
     if (!n) return ''
     if (isString(n)) return n.text
@@ -140,6 +116,27 @@ function jsRecord(f) {
     if (joined.startsWith('{*}/')) return joined.slice(3)
     return ''
   }
+  const collectBases = (n) => {
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
+      const idName = n.name.text
+      if (isString(n.initializer) && n.initializer.text.length < 256 && n.initializer.text.includes('/')) {
+        strConsts.set(idName, n.initializer.text)
+      } else if (ts.isCallExpression(n.initializer)) {
+        const callee = n.initializer.expression.getText(s)
+        if (/(?:^|\.)(?:axios|ky|ofetch|api)\.create$/i.test(callee) && n.initializer.arguments[0] && ts.isObjectLiteralExpression(n.initializer.arguments[0])) {
+          for (const prop of n.initializer.arguments[0].properties) {
+            if (ts.isPropertyAssignment(prop) && /^(?:baseURL|prefixUrl|baseUrl)$/i.test(prop.name.getText(s).replace(/^['"]|['"]$/g, ''))) {
+              const rawVal = extractUrlExpr(prop.initializer)
+              const val = toRouteCandidate(rawVal) || (rawVal.includes('/') && !rawVal.startsWith('{*}') ? rawVal : '')
+              if (val) clientBases.set(idName, val)
+            }
+          }
+        }
+      }
+    }
+    ts.forEachChild(n, collectBases)
+  }
+  collectBases(s)
   const visit = (n) => {
     const line = () => sourcePos(s, n)
     if (
@@ -215,7 +212,7 @@ function jsRecord(f) {
               ? sub
               : base + (sub.startsWith('/') ? sub : '/' + sub)
             const candidate = toRouteCandidate(combined)
-            if (candidate.length > 1) rec.refs.push([line(), 'literal', candidate])
+            if (candidate.length > 1) rec.refs.push([line(), 'route_ref', candidate])
           }
         }
         if (['it', 'test', 'describe'].includes(token) && isString(n.arguments[0]))
@@ -225,7 +222,7 @@ function jsRecord(f) {
     if (isString(n) && n.text.length < 256 && /[./]/.test(n.text)) rec.refs.push([line(), 'literal', n.text])
     if (ts.isTemplateExpression(n)) {
       const candidate = toRouteCandidate(extractUrlExpr(n))
-      if (candidate.length > 1) rec.refs.push([line(), 'literal', candidate])
+      if (candidate.length > 1) rec.refs.push([line(), 'route_ref', candidate])
     }
     if (
       ts.isBinaryExpression(n) &&
@@ -233,7 +230,7 @@ function jsRecord(f) {
       !(ts.isBinaryExpression(n.parent) && n.parent.operatorToken.kind === ts.SyntaxKind.PlusToken)
     ) {
       const candidate = toRouteCandidate(extractUrlExpr(n))
-      if (candidate.length > 1) rec.refs.push([line(), 'literal', candidate])
+      if (candidate.length > 1) rec.refs.push([line(), 'route_ref', candidate])
     }
     if (
       ts.isFunctionDeclaration(n) ||
@@ -763,12 +760,15 @@ export function parseFiles(files, options, gaps) {
           groups.set(gm[1], (parentPrefix + gm[3]).replace(/\/+/g, '/').replace(/\/$/, ''))
           continue
         }
-        const rm = /(?:\b(\w+)\.)?(GET|POST|PUT|DELETE|PATCH|HandleFunc|Handle)\s*\(\s*"(\/[^"]*)"/.exec(lineText)
+        const rm =
+          /(?:\b(\w+)\.)?(GET|POST|PUT|DELETE|PATCH|HandleFunc|Handle)\s*\(\s*"(?:(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\s+)?(\/[^"]*)"/.exec(
+            lineText
+          )
         if (rm) {
           const prefix = rm[1] ? groups.get(rm[1]) || '' : ''
-          const rawUrl = rm[3]
+          const rawUrl = rm[4]
           const fullUrl = (prefix + (rawUrl === '/' && prefix ? '' : rawUrl)).replace(/\/+/g, '/') || '/'
-          const method = /^Handle/i.test(rm[2]) ? 'ANY' : rm[2].toUpperCase()
+          const method = rm[3] ? rm[3].toUpperCase() : /^Handle/i.test(rm[2]) ? 'ANY' : rm[2].toUpperCase()
           registerExtraRoute(f.rel, i + 1, method, fullUrl)
         }
       }
@@ -784,8 +784,9 @@ export function parseFiles(files, options, gaps) {
         if (!mm) continue
         const kind = mm[1].toUpperCase()
         const inner = mm[2] || ''
-        const pm = /(?:(?:value|path)\s*=\s*)?"(\/[^"]*)"/.exec(inner)
-        const sub = pm ? pm[1] : ''
+        const pm = /(?:(?:value|path)\s*=\s*)?"([^"]*)"/.exec(inner)
+        const rawSub = pm ? pm[1].trim() : ''
+        const sub = rawSub ? (rawSub.startsWith('/') ? rawSub : '/' + rawSub) : ''
         if (!sawClass && kind === 'REQUEST' && sub) {
           classPrefix = sub.replace(/\/$/, '')
           continue
@@ -811,6 +812,7 @@ export function parseFiles(files, options, gaps) {
       const matchedRoutes = directRoutes.length ? directRoutes : norm.length > 1 ? routesByNorm.get(norm) || [] : []
       for (const route of matchedRoutes)
         add(rel, route.path, 'route', line, route.method + ' ' + (route.url || resource), false)
+      if (type === 'route_ref') continue
       const candidate = byName.get(posix.basename(resource))
       if (candidate?.length === 1 && !JS.test(resource) && !PY.test(resource)) {
         add(rel, candidate[0], 'resource', line, resource, false)

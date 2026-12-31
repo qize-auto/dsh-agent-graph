@@ -269,3 +269,43 @@ test('cross-file Python include_router, axios baseURL, string concat, Go Gin gro
   assert.ok(impact(a, ['go/server.go'], { focus: true }).focused.some((x) => x.path === 'frontend/api.ts'))
   assert.ok(impact(a, ['java/BillingController.java'], { focus: true }).focused.some((x) => x.path === 'frontend/api.ts'))
 })
+test('focusDownstream filters mention-only docs and substring false matches; route_ref avoids false resource edges; Go 1.22/Spring relative/dynamic baseURL link', () => {
+  const a = graph({
+    'backend/system_and_auth_routes.py': '@app.get("/api/auth/ping")\ndef ping(): return 1\n',
+    'backend/main.py': 'from backend.system_and_auth_routes import ping\n',
+    'PROJECT_HANDOFF.md': 'Refers to backend/main.py and backend/system_and_auth_routes.py\n',
+    'WORK_LOG.md': 'Updated backend/system_and_auth_routes.py\n',
+    'frontend/api.ts': [
+      'import axios from "axios"',
+      'const host = import.meta.env.VITE_HOST',
+      'const v2Client = axios.create({ baseURL: `${host}/api/v2` })',
+      'export function pingAuth(){ return fetch("/api/auth/ping") }',
+      'export function getItem(id: string){ return v2Client.get(`/items/${id}`) }',
+      'export function getEntry(id: string){ return v2Client.get(`entries/${id}`) }',
+      'export function fakePath(dir: string){ return `${dir}/README.md` }',
+    ].join('\n'),
+    'frontend/AuthGateView.tsx': 'import { pingAuth } from "./api"\nexport const view = pingAuth\n',
+    'go/go.mod': 'module example.local/v2\n\ngo 1.24\n',
+    'go/mux.go': 'package main\nfunc init(){ http.HandleFunc("GET /api/v2/items/{id}", h) }\n',
+    'java/EntriesController.java': [
+      'package com.demo;',
+      '@RequestMapping("/api/v2")',
+      'public class EntriesController {',
+      '  @GetMapping("entries/{id}")',
+      '  public String get(String id) { return id; }',
+      '}',
+    ].join('\n'),
+    'README.md': '# Demo\n',
+  })
+  const authImp = impact(a, ['backend/system_and_auth_routes.py'], { focus: true })
+  assert.ok(authImp.focused.some((x) => x.path === 'frontend/AuthGateView.tsx'))
+  assert.equal(authImp.focused.some((x) => x.path === 'PROJECT_HANDOFF.md'), false)
+  assert.equal(authImp.focused.some((x) => x.path === 'WORK_LOG.md'), false)
+  // route_ref must not invent a false resource edge from `${dir}/README.md` to README.md
+  assert.equal(
+    a.edges.some((e) => e.from === 'frontend/api.ts' && e.to === 'README.md' && e.type === 'resource'),
+    false
+  )
+  assert.ok(impact(a, ['go/mux.go'], { focus: true }).focused.some((x) => x.path === 'frontend/api.ts'))
+  assert.ok(impact(a, ['java/EntriesController.java'], { focus: true }).focused.some((x) => x.path === 'frontend/api.ts'))
+})

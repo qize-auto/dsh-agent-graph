@@ -43,6 +43,7 @@ const flags = [
   'cwd',
   'paths',
   'remove',
+  'base',
 ]
 const options = Object.fromEntries(
   [...flags, 'port', 'projects', 'aws', 'storage', 'key', 'replica', 'max-chunks'].map((k) => [
@@ -61,6 +62,7 @@ const usage = [
   '  zhibian init [--root <目录>] [--identity <主体>] [--state <外置目录>] [--register] [--key <项目键>] [--projects <项目清单>]',
   '  zhibian projects [--projects <项目清单>] [--remove <项目键>]',
   '  zhibian status [--root <目录>] [--state <外置目录>] [--contracts <规则文件>]',
+  '  zhibian diff-impact [--root <目录>] [--base <Git基准引用>] [--contracts <规则文件>]',
   '  zhibian run-tests --cmd <测试命令> [--root <目录>] [--task <任务号>] [--identity <主体>] [--paths <通配符列表>] [--include-edited]',
   '  zhibian call <工具名> --root <目录> [--json <对象> | --stdin]',
   '  zhibian client-key --out <全新凭据.token>。使用 --run-key <凭据文件> 绑定持有客户端。',
@@ -242,19 +244,68 @@ function inferExecutedTests(cmd, stdout, stderr, root, runCwd, testSet) {
   }
   if (fromOutput.size) return { mode: 'parsed_from_output', matched: fromOutput }
 
-  const tokens = splitShellTokens(cmd).slice(1)
-  const fromCmd = new Set()
-  for (const tok of tokens) {
-    if (!tok || tok.startsWith('-')) continue
-    if (!/[./\\*]/.test(tok)) continue
-    const rel = toRel(tok)
-    if (!rel) continue
-    for (const candidate of testSet) {
-      if (matchSimplePattern(rel, candidate)) fromCmd.add(candidate)
+  const matchCmdTokens = (cmdStr, baseDir) => {
+    const tokens = splitShellTokens(cmdStr).slice(1)
+    const matched = new Set()
+    const baseRel = path.relative(rootAbs, baseDir).replaceAll('\\', '/')
+    for (const tok of tokens) {
+      if (!tok || tok.startsWith('-') || !/[./\\*]/.test(tok)) continue
+      const cleaned = tok.replace(/^["']|["']$/g, '').replaceAll('\\', '/')
+      const rel = cleaned.includes('*')
+        ? baseRel && baseRel !== '.' && !cleaned.replace(/^\.\//, '').startsWith(baseRel + '/')
+          ? baseRel + '/' + cleaned.replace(/^\.\//, '')
+          : cleaned.replace(/^\.\//, '')
+        : path.relative(rootAbs, path.resolve(baseDir, cleaned)).replaceAll('\\', '/')
+      if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue
+      for (const candidate of testSet) {
+        if (matchSimplePattern(rel, candidate)) matched.add(candidate)
+      }
+    }
+    return matched
+  }
+  const fromCmd = matchCmdTokens(cmd, runCwd)
+  if (fromCmd.size) return { mode: 'parsed_from_cmd', matched: fromCmd }
+
+  const rawTokens = splitShellTokens(cmd)
+  const bin = path.basename(rawTokens[0] || '').toLowerCase()
+  if (/^(?:npm|pnpm|yarn|bun)(?:\.cmd|\.exe)?$/.test(bin)) {
+    const scriptName =
+      rawTokens[1] === 'run' ? rawTokens[2] : rawTokens[1] === 'test' ? 'test' : rawTokens[1]
+    if (scriptName && !scriptName.startsWith('-')) {
+      for (const pkgDir of distinct([runCwd, rootAbs])) {
+        const pkgFile = path.join(pkgDir, 'package.json')
+        if (!fs.existsSync(pkgFile)) continue
+        try {
+          const scriptVal = JSON.parse(fs.readFileSync(pkgFile, 'utf8')).scripts?.[scriptName]
+          if (typeof scriptVal === 'string') {
+            const fromScript = matchCmdTokens(scriptVal, pkgDir)
+            if (fromScript.size) return { mode: 'parsed_from_script', matched: fromScript }
+          }
+        } catch {}
+      }
     }
   }
-  if (fromCmd.size) return { mode: 'parsed_from_cmd', matched: fromCmd }
   return { mode: 'all_repo_tests', matched: testSet }
+}
+function collectGitChangedPaths(rootDir, baseRef = '') {
+  const runGit = (args) =>
+    spawnSync('git', args, { cwd: rootDir, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 })
+  if (baseRef) {
+    const diff = runGit(['diff', '--name-only', `${baseRef}...HEAD`])
+    ensure(diff.status === 0, 'INVALID_INPUT', '无法对比 Git 基准引用 ' + baseRef)
+    return distinct((diff.stdout || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean))
+  }
+  const unstaged = runGit(['diff', '--name-only'])
+  const staged = runGit(['diff', '--cached', '--name-only'])
+  const untracked = runGit(['ls-files', '--others', '--exclude-standard'])
+  ensure(unstaged.status === 0 && staged.status === 0, 'NO_PROJECT', '目标目录不是可用 Git 仓库')
+  return distinct(
+    [unstaged.stdout, staged.stdout, untracked.stdout]
+      .join('\n')
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+  )
 }
 function autoResolveValues(values, { allowMultiProjects = false } = {}) {
   const explicitProjects = values.projects || process.env.ZHIBIAN_PROJECTS
@@ -381,6 +432,7 @@ async function main() {
       'mcp-auto',
       'init',
       'status',
+      'diff-impact',
       'run-tests',
       'config',
       'inspect',
@@ -392,16 +444,16 @@ async function main() {
     'INVALID_INPUT',
     '使用 --help 查看命令'
   )
-  const resolvedValues = ['mcp-auto', 'init', 'status', 'run-tests'].includes(action)
+  const resolvedValues = ['mcp-auto', 'init', 'status', 'diff-impact', 'run-tests'].includes(action)
     ? autoResolveValues(
         { ...values, ...(arg && !values.root ? { root: arg } : {}) },
         { allowMultiProjects: action === 'mcp-auto' }
       )
     : values
   if (action === 'inspect' && arg && !resolvedValues.root) resolvedValues.root = arg
-  else if (!['mcp-auto', 'init', 'status', 'run-tests'].includes(action))
+  else if (!['mcp-auto', 'init', 'status', 'diff-impact', 'run-tests'].includes(action))
     ensure(action === 'call' ? arg : !arg, 'INVALID_INPUT', '请输入正确的工具或目录')
-  const mode = ['inspect', 'report', 'status'].includes(action)
+  const mode = ['inspect', 'report', 'status', 'diff-impact'].includes(action)
     ? 'inspect'
     : resolvedValues.mode || 'local'
   const ttl = Number(resolvedValues.ttl ?? 1800)
@@ -615,6 +667,63 @@ async function main() {
         gate_status: afterGate.status,
         global_status: afterGate.global_status,
         basis_id: afterGate.basis_id,
+      })
+    }
+    if (action === 'diff-impact') {
+      const baseRef = values.base || ''
+      const changed = collectGitChangedPaths(resolvedValues.root, baseRef)
+      const inv = await invoke(api, 'read', { section: 'inventory', limit: 500 })
+      const allNodes = new Set()
+      let offset = 0
+      let pageRes = inv
+      while (true) {
+        for (const item of pageRes.items || []) allNodes.add(item.path)
+        if (!pageRes.next) break
+        offset = pageRes.next
+        pageRes = await invoke(api, 'read', { section: 'inventory', offset, limit: 500, view: pageRes.view })
+      }
+      const existingChanged = changed.filter((p) => allNodes.has(p))
+      const deletedOrOutside = changed.filter((p) => !allNodes.has(p))
+      if (!existingChanged.length) {
+        return write({
+          version: VERSION,
+          root: resolvedValues.root,
+          base: baseRef || 'HEAD (working tree)',
+          changed_files: [],
+          deleted_or_outside: deletedOrOutside,
+          focused_count: 0,
+          downstream_count: 0,
+          noise_reduction_pct: 0,
+          tests_to_run: [],
+          cross_lang_hits: [],
+          hubs: [],
+          runtime_blind_spots: [],
+          coverage_gaps: [],
+          focused: [],
+        })
+      }
+      const imp = await invoke(api, 'impact', { paths: existingChanged, focus: true, compact: true, limit: 500 })
+      const downCount = imp.counts?.downstream ?? 0
+      const focusCount = imp.counts?.focused ?? (imp.focused || []).length
+      const noiseCut = downCount ? Number((((downCount - focusCount) / downCount) * 100).toFixed(1)) : 0
+      const crossLang = (imp.focused || [])
+        .filter((x) => x.tier === 'contract_or_route' || x.tier === 'route_or_type_consumer')
+        .map((x) => x.path)
+      return write({
+        version: VERSION,
+        root: resolvedValues.root,
+        base: baseRef || 'HEAD (working tree)',
+        changed_files: existingChanged,
+        deleted_or_outside: deletedOrOutside,
+        focused_count: focusCount,
+        downstream_count: downCount,
+        noise_reduction_pct: noiseCut,
+        tests_to_run: imp.tests || [],
+        cross_lang_hits: distinct(crossLang),
+        hubs: imp.hubs || [],
+        runtime_blind_spots: imp.runtime_blind_spots || [],
+        coverage_gaps: imp.coverage || [],
+        focused: imp.focused || [],
       })
     }
     if (action === 'status') {

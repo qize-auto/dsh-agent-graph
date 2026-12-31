@@ -137,3 +137,94 @@ test('run-tests CLI fails closed on failing command and only closes executed tes
   assert.ok(passData.output_sha256 && passData.basis_id)
   assert.equal(passData.remaining_required, 3)
 })
+test('diff-impact runs zero-write working-tree and PR base analysis cleanly; run-tests resolves package.json scripts', async (t) => {
+  const os = await import('node:os')
+  const { execFileSync } = await import('node:child_process')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zb-diff-imp-'))
+  const root = path.join(dir, 'repo')
+  const state = path.join(dir, 'state')
+  fs.mkdirSync(path.join(root, 'src'), { recursive: true })
+  fs.mkdirSync(path.join(root, 'test', 'probes'), { recursive: true })
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const git = (...args) =>
+    execFileSync(
+      'git',
+      ['-c', 'core.autocrlf=false', '-c', 'user.name=Test', '-c', 'user.email=test@local', '-c', 'core.hooksPath=', ...args],
+      { cwd: root, windowsHide: true }
+    )
+  git('init', '-q')
+  fs.writeFileSync(
+    path.join(root, 'package.json'),
+    JSON.stringify({ name: 'demo', type: 'module', scripts: { 'test:unit': 'node --test test/*.test.js' } })
+  )
+  fs.writeFileSync(path.join(root, 'src', 'calc.js'), 'export const add = (a, b) => a + b\n')
+  fs.writeFileSync(path.join(root, 'src', 'app.js'), 'import { add } from "./calc.js"\nexport const out = add(1, 2)\n')
+  fs.writeFileSync(path.join(root, 'test', 'calc.test.js'), 'import { add } from "../src/calc.js"\nif (add(1, 2) !== 3) process.exit(1)\n')
+  fs.writeFileSync(path.join(root, 'test', 'probes', 'extra.js'), 'import { add } from "../../src/calc.js"\nexport const p = add(2, 2)\n')
+  git('add', '.')
+  git('commit', '-qm', 'base')
+  fs.writeFileSync(path.join(root, 'src', 'calc.js'), 'export const add = (a, b) => Number(a) + Number(b)\n')
+  const repo = fileURLToPath(new URL('../../', import.meta.url))
+  const run = (args) =>
+    spawnSync(process.execPath, ['zhibian/cli.mjs', ...args], {
+      cwd: repo,
+      windowsHide: true,
+      encoding: 'utf8',
+    })
+  const wtRes = run(['diff-impact', '--root', root, '--state', state])
+  assert.equal(wtRes.status, 0, wtRes.stdout + wtRes.stderr)
+  assert.equal(fs.existsSync(state), false)
+  const wt = JSON.parse(wtRes.stdout)
+  assert.deepEqual(wt.changed_files, ['src/calc.js'])
+  assert.ok(wt.focused.some((x) => x.path === 'src/app.js'))
+  assert.ok(wt.tests_to_run.includes('test/calc.test.js'))
+  git('add', 'src/calc.js')
+  git('commit', '-qm', 'feature')
+  const prRes = run(['diff-impact', '--root', root, '--state', state, '--base', 'HEAD~1'])
+  assert.equal(prRes.status, 0, prRes.stdout + prRes.stderr)
+  const pr = JSON.parse(prRes.stdout)
+  assert.deepEqual(pr.changed_files, ['src/calc.js'])
+  assert.equal(fs.existsSync(state), false)
+  // Verify npm script resolution in run-tests (parsed_from_script) excludes unexecuted probe
+  const { createService } = await import('../service.mjs')
+  const api = createService({ root, state, identity: 'dev' })
+  const { project_id } = await api.call('open', { mode: 'enroll', op_id: 'op-npm-enr' })
+  const created = await api.call('task', {
+    action: 'create',
+    op_id: 'op-npm-t',
+    project_id,
+    goal: 'test npm script resolution',
+    paths: ['src/calc.js'],
+    criteria: ['ok'],
+  })
+  fs.writeFileSync(path.join(root, 'src', 'calc.js'), 'export const add = (a, b) => (+a) + (+b)\n')
+  await api.call('changes', {
+    action: 'record',
+    op_id: 'op-npm-chg',
+    project_id,
+    task_id: created.task_id,
+    task_rev: created.task_rev,
+    lease_epoch: created.lease_epoch,
+    reason: 'tweak calc',
+  })
+  api.close()
+  const npmCmd = process.platform === 'win32' ? 'npm.cmd run test:unit' : 'npm run test:unit'
+  const rtRes = run([
+    'run-tests',
+    '--root',
+    root,
+    '--state',
+    state,
+    '--task',
+    created.task_id,
+    '--identity',
+    'dev',
+    '--cmd',
+    npmCmd,
+  ])
+  assert.equal(rtRes.status, 0, rtRes.stdout + rtRes.stderr)
+  const rt = JSON.parse(rtRes.stdout)
+  assert.equal(rt.ok, true)
+  assert.equal(rt.match_mode, 'parsed_from_script')
+  assert.deepEqual(rt.passed_objects, ['test/calc.test.js'])
+})
