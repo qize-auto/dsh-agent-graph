@@ -17,11 +17,13 @@ npm ci --prefix zhibian --ignore-scripts
 npm run benchmark:check
 ```
 
-The check runs the scorer and privacy tests, executes the instrumented suite, runs four clean and four modified test cases, and compares every recorded public row against [results.json](results.json). An unexpected assertion, missing trace, incomplete page, changed test list or mismatch fails the check. No expected failures are allowed in the main test suite.
+The check runs the scorer and privacy tests, executes the instrumented suite, verifies the selected CLI callers in separate processes, runs four clean and four modified test cases, and compares every recorded public row against [results.json](results.json). An unexpected assertion, missing trace, incomplete page, changed test list or mismatch fails the check. No expected failures are allowed in the main test suite.
 
 To inspect the exact test paths for each method, run `node benchmarks/review.mjs --details > review-local.json`. The default command `npm run benchmark` prints the counts without those lists.
 
-The reference is [c56cbc5](https://github.com/qize-auto/dsh-agent-graph/tree/c56cbc54f784b9d5aa577e3285ae272204be6945). The recorded SHA-256 covers the ordered JSON array of relative paths and UTF-8 text for the 122 JavaScript module files. If the source has changed, follow CI's approach and use a separate checkout. Keep the runner and its installed dependencies in the original clone.
+The runner uses the same [reference revision](https://github.com/qize-auto/dsh-agent-graph/tree/c56cbc54f784b9d5aa577e3285ae272204be6945) for every public run. A full local clone needs `tar` on the command path. The runner extracts the pinned revision with `git archive` into a temporary directory and copies the installed dependencies after checking that the lockfiles match. The current analyzer inspects that snapshot. The instrumented tests and injected faults run against the snapshot itself.
+
+CI uses a separate checkout with its own locked dependencies. You can use the same approach if the lockfile changes. Run the following from a full clone named `dsh-agent-graph`.
 
 ```sh
 git worktree add --detach ../zhibian-reference c56cbc54f784b9d5aa577e3285ae272204be6945
@@ -30,7 +32,7 @@ cd ../zhibian-reference
 node ../dsh-agent-graph/benchmarks/review.mjs --check
 ```
 
-The last command assumes the original clone is named `dsh-agent-graph`. An updated analyzer can legitimately change the results. Inspect the differences before replacing the baseline.
+We reran the [previous analyzer and results](https://github.com/qize-auto/dsh-agent-graph/tree/a90ed3d1cd634853ced630063df79f7d630c4f0d/benchmarks) before changing the parser. Both runs used the same four mutations, 62 test files and SHA-256 of the ordered paths and UTF-8 contents of all 122 input modules. The CI check explicitly requires `impact` in each probe's selected methods. A match from `combined` alone fails the check.
 
 ## Public study · JavaScript
 
@@ -44,29 +46,42 @@ The [Node loader hook](observe.mjs) records successful module loads on the main 
 | Also include a matching test name | 74 | 63 | 1,697 | 11 |
 | Follow filename matches recursively | 1,944 | 1,760 | 0 | 184 |
 | Follow quoted relative paths recursively | 1,920 | 1,760 | 0 | 160 |
-| Zhibian impact | 1,760 | 1,760 | 0 | 0 |
-| **Zhibian + filename search** | **1,768** | **1,760** | **0** | **8** |
+| [Previous impact](https://github.com/qize-auto/dsh-agent-graph/blob/a90ed3d1cd634853ced630063df79f7d630c4f0d/benchmarks/results.json) | 1,760 | 1,760 | 0 | 0 |
+| **Current impact** | **1,944** | **1,760** | **0** | **184** |
+| Current impact + filename search | 1,944 | 1,760 | 0 | 184 |
 
-An extra pair can represent a real dependency outside the trace. For example, 61 of the 160 extra pairs from quoted paths involve `syntax-worker.mjs`. Excluding those pairs from a review based solely on this table would be risky.
+The 184 additional pairs fall outside the original main-thread observation boundary. For example, a parser starts `syntax-worker.mjs` in a child process, and tests can launch a CLI that imports other modules. We kept the observation boundary fixed to preserve comparability. These counts alone cannot establish that every additional pair matters to a particular change. Recursive filename search selected the same pairs in this snapshot. Quoted path search selected 24 fewer pairs.
 
-### Four regressions, including one miss
+### Four controlled regressions
 
 Each [probe](fault.mjs) runs an existing test clean, then changes one behavior in memory in a fresh process. The runner verifies the test name, failure count, assertion code and a case-specific message. The production files stay unchanged. We chose these examples to examine specific failure modes. They are neither naturally occurring bugs nor a random sample.
 
-| Controlled change | Existing test file that failed | Filename | Filename + test name | Both recursive methods | Impact | Impact + filename |
+| Controlled change | Failing test file | Filename | Filename + test name | Both recursive methods | Previous impact | Current impact |
 | --- | --- | :---: | :---: | :---: | :---: | :---: |
 | Limit a dependency trace to one step in `analysis.mjs` | [retrieval](../zhibian/test/retrieval.test.mjs) | — | — | ✓ | ✓ | ✓ |
 | Return an empty reading order in `ranking.mjs` | [ranking](../zhibian/test/ranking.test.mjs) | — | ✓ | ✓ | ✓ | ✓ |
 | Reverse a dependency chain in `retrieval.mjs` | [retrieval](../zhibian/test/retrieval.test.mjs) | — | ✓ | ✓ | ✓ | ✓ |
-| Remove valid profile choices from `cli.mjs` help | [english](../zhibian/test/english.test.mjs) | ✓ | ✓ | ✓ | — | ✓ |
+| Remove valid profile choices from `cli.mjs` help | [english](../zhibian/test/english.test.mjs#L9-L12) | ✓ | ✓ | ✓ | — | ✓ |
+| **Failing test selected** | | **1 / 4** | **3 / 4** | **4 / 4** | **3 / 4** | **4 / 4** |
 
-**Case 1 · An indirect consumer.** Searching for `analysis.mjs` in test files found four matches. Zhibian returned 59 test files, including `retrieval.test.mjs`. The test reaches the analysis engine through a sandbox and the service layer. It expected three steps and received one. Both recursive searches also found the test, each returning 60 candidates. A short list of four would have left this regression unchecked.
+**Case 1 · An indirect consumer.** Searching for `analysis.mjs` in test files found four matches. The previous impact query returned 59 files. The new query and both recursive methods returned 60 each. Both versions of impact and both recursive searches found `retrieval.test.mjs`. That test reaches the engine through a sandbox and the service layer. It expected three steps and received one. The four literal matches would have left this regression unchecked.
 
-**Case 2 · A subprocess boundary.** The English help test launches Node with the CLI path. The main-thread trace recorded zero direct loads of the CLI and Zhibian returned zero test files for it. The text search selected eight files including the failing one. Look for process launches and worker entry points before narrowing the test run. Keep full CI for the final decision.
+**Case 2 · A subprocess boundary.** The English help test starts Node with the CLI path. The original main-thread hook still sees zero CLI loads. The old impact query returned zero files. The new query returns eight, including the English help test, and reports a `subprocess` edge at line 11. In the modified run, the assertion fails because the child process prints the wrong profile choices. Adding filename search contributes no further tests for this change.
+
+**Independent launch check.** We ran the eight selected test files again with a [Node preload](observe.mjs) inherited by their child processes. It records the parent test filename when the launched entry path resolves to the pinned CLI. All eight files launched it. All 28 tests in this subset passed. These tests are already part of the 208-test suite. The replay checks the selected files only and cannot tell us whether an unselected file also launches the CLI. See `cliReplay` in the [raw results](results.json).
+
+```js
+const cli = fileURLToPath(new URL('../cli.mjs', import.meta.url))
+const help = execFileSync(process.execPath, [cli, '--help'], { encoding: 'utf8', windowsHide: true })
+```
+
+The [resolver](../zhibian/subprocess.mjs) follows Node's `child_process` bindings for `spawn`, `spawnSync`, `execFile`, `execFileSync` and `fork`. It checks the script argument, follows supported constant aliases, and resolves module-relative URLs, anchored path helpers and explicit working directories. It never executes a command to discover an edge. A matching name in a comment or a later argument cannot create a launch edge.
+
+Shell commands, arbitrary wrappers, computed arguments and unknown working directories still require review. The analyzer reports a gap when it recognizes a Node launch but cannot resolve its script. Restricted source files keep their coverage warning. Their launch targets are matched by digest against known project paths without retaining the command arguments. See the [regression tests](../zhibian/test/subprocess.test.mjs) for examples.
 
 ## Private study · Python
 
-We ran the same selection comparison locally on a separate application with a Python package and a test suite. The input contained **132 Python files**, including **79 non-initializer source modules** and **40 test files**. The other 13 files participate in resolution. This gives **3,160 possible pairs**. Only [aggregate counts](private.json) are published. Readers can rerun the method on their own code. The original data remains private, so independent reproduction of these exact totals is unavailable.
+The earlier Python study is unchanged. We ran that selection comparison locally on a separate application with a Python package and a test suite. The input contained **132 Python files**, including **79 non-initializer source modules** and **40 test files**. The other 13 files participate in resolution. This gives **3,160 possible pairs**. Only [aggregate counts](private.json) are published. Readers can rerun the method on their own code. The original data remains private, so independent reproduction of these exact totals is unavailable.
 
 | How we selected tests | Selected pairs | Matched static links | Missed links | Outside the reference |
 | --- | ---: | ---: | ---: | ---: |
@@ -95,10 +110,11 @@ The same read-only service processed each module twice with `focus: true` and a 
 
 | Project | Full bytes | Compact bytes | Reduction | Smaller responses | Downstream → focused entries |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Public JavaScript | 1,164,647 | 219,893 | 81.1% | 41 / 43 | 2,548 → 504 |
+| Public JavaScript, previous | 1,164,647 | 219,893 | 81.1% | 41 / 43 | 2,548 → 504 |
+| Public JavaScript, current | 1,295,593 | 249,675 | 80.7% | 43 / 43 | 2,811 → 522 |
 | Private Python | 2,812,724 | 532,326 | 81.1% | 78 / 79 | 5,101 → 978 |
 
-Compact mode omits the full downstream list. For small results the extra summary fields can cost more than they save. The CLI response grew from 2,996 to 3,001 bytes. Focused entries are a starting point for review. No independent relevance labels were assigned to the omitted entries.
+Compact mode omits the full downstream list. For small results the extra summary fields can cost more than they save. The earlier CLI query grew from 2,996 to 3,001 bytes in compact mode. With the new launch edges, the same query shrank from 7,688 to 4,460 bytes. Focused entries are a starting point for review. No independent relevance labels were assigned to the omitted entries.
 
 ## Scoring and limits
 
@@ -106,4 +122,4 @@ Compact mode omits the full downstream list. For small results the extra summary
 - **Recursive** repeats the same substring search through all input files until no additional file is reachable. **Bounded** restricts matches to the basenames of quoted relative `.mjs` paths, or identifier tokens on Python lines beginning with `import` or `from`. These text heuristics can match unrelated strings and overlook multiline statements.
 - **Impact** uses the service's `tests` list intersected with the same test universe. **Combined** takes its union with literal matches. The runner computes each selection independently of the reference and probe outcomes.
 - **Hits** are selected reference pairs. **Missed** counts unselected reference pairs. **Extra** counts selected pairs outside the reference. All totals pool pairs across modules, so widely imported modules carry more weight.
-- The experiments measure test selection and response sizes on two projects. They do not measure developer time, model tokens, tool-call savings, handoff speed, production incidents or general defect detection rates. We made no changes to the existing runtime or its tests.
+- The experiments measure test selection and response sizes on two projects. They do not measure developer time, model tokens, tool-call savings, handoff speed, production incidents or general defect detection rates. The original test files and fault definitions are unchanged.

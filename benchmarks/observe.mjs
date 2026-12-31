@@ -1,4 +1,5 @@
-// Loaded by Node's test runner. Observe only the entry test's own thread.
+// The original trace observes only the entry test's main thread. A separate
+// replay uses an inherited preload to observe actual CLI process starts.
 import { registerHooks } from 'node:module'
 import { isMainThread } from 'node:worker_threads'
 import { fileURLToPath } from 'node:url'
@@ -7,7 +8,11 @@ import path from 'node:path'
 
 const entry = path.basename(process.argv[1] || '')
 const source = path.resolve('zhibian')
-if (isMainThread && entry.endsWith('.test.mjs') && process.env.ZHIBIAN_TRACE_DIR) {
+if (isMainThread && process.env.ZHIBIAN_CLI_TRACE && process.argv[1]) {
+  if (entry.endsWith('.test.mjs')) process.env.ZHIBIAN_CALLER = entry
+  if (path.resolve(process.argv[1]) === process.env.ZHIBIAN_CLI_ENTRY && process.env.ZHIBIAN_CALLER)
+    appendFileSync(process.env.ZHIBIAN_CLI_TRACE, process.env.ZHIBIAN_CALLER + '\n')
+} else if (isMainThread && entry.endsWith('.test.mjs') && process.env.ZHIBIAN_TRACE_DIR) {
   const output = path.join(process.env.ZHIBIAN_TRACE_DIR, entry + '.txt')
   registerHooks({
     load(url, context, next) {

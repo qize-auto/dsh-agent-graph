@@ -10,7 +10,24 @@ import { excludedPath } from '../zhibian/snapshot.mjs'
 import { sensitiveText } from '../zhibian/common.mjs'
 import { probes } from './fault.mjs'
 
-const repo = fs.realpathSync.native(process.cwd())
+const revision = 'c56cbc54f784b9d5aa577e3285ae272204be6945'
+
+// CI invokes the runner from a separate reference checkout. For a normal local
+// clone, extract that same commit without switching branches or editing the index.
+function reference(dir) {
+  const cwd = fs.realpathSync.native(process.cwd())
+  if (cwd !== fs.realpathSync.native(path.join(import.meta.dirname, '..'))) return cwd
+  const root = path.join(dir, 'reference')
+  fs.mkdirSync(root)
+  const archive = path.join(dir, 'source.tar')
+  execFileSync('git', ['archive', '--format=tar', '-o', archive, revision], { cwd, windowsHide: true })
+  execFileSync('tar', ['-xf', archive, '-C', root], { windowsHide: true })
+  const lock = 'zhibian/package-lock.json'
+  assert.ok(fs.readFileSync(path.join(cwd, lock)).equals(fs.readFileSync(path.join(root, lock))),
+    'Dependencies have changed. Use a separate reference checkout as described in benchmarks/README.md.')
+  fs.cpSync(path.join(cwd, 'zhibian/node_modules'), path.join(root, 'zhibian/node_modules'), { recursive: true })
+  return root
+}
 const bytes = obj => Buffer.byteLength(JSON.stringify(obj))
 
 function collect(base, dirs, extension, privateRun) {
@@ -29,7 +46,7 @@ function collect(base, dirs, extension, privateRun) {
   return files
 }
 
-function observe(tests, dir) {
+function observe(tests, dir, repo) {
   const result = spawnSync(process.execPath, [
     '--import', new URL('./observe.mjs', import.meta.url).href, '--test', '--test-reporter=tap', ...tests,
   ], { cwd: repo, env: { ...process.env, ZHIBIAN_TRACE_DIR: dir }, encoding: 'utf8', windowsHide: true })
@@ -44,6 +61,28 @@ function observe(tests, dir) {
     edges.set(test, trace.map(name => 'zhibian/' + name))
   }
   return { edges, passed }
+}
+
+// The main-thread baseline deliberately excludes subprocesses. Check the
+// selected CLI callers independently without changing that baseline.
+function checkCliLaunches(repo, dir, selected) {
+  const trace = path.join(dir, 'cli-starts.txt')
+  assert.ok(selected.length, 'No CLI callers selected')
+  const output = execFileSync(process.execPath, ['--test', '--test-reporter=tap', ...selected], {
+    cwd: repo, encoding: 'utf8', windowsHide: true,
+    env: {
+      ...process.env,
+      NODE_OPTIONS: '--import=' + new URL('./observe.mjs', import.meta.url).href,
+      ZHIBIAN_CLI_TRACE: trace,
+      ZHIBIAN_CLI_ENTRY: path.join(repo, 'zhibian', 'cli.mjs'),
+    },
+  })
+  assert.match(output, /^# skipped 0\s*$/m)
+  const passed = Number(output.match(/^# pass (\d+)/m)?.[1])
+  assert.ok(passed >= selected.length)
+  const callers = [...new Set(fs.readFileSync(trace, 'utf8').trim().split('\n'))].sort()
+  assert.deepEqual(callers, selected.map(file => path.basename(file)).sort())
+  return { callers, passed }
 }
 
 function pythonImports(files) {
@@ -72,7 +111,7 @@ function add(total, row) {
   }
 }
 
-function probeFaults(selections) {
+function probeFaults(selections, repo) {
   return probes.map(probe => {
     const test = 'zhibian/test/' + probe.test
     const args = ['--test', '--test-reporter=tap', '--test-name-pattern=' + probe.pattern, test]
@@ -97,6 +136,7 @@ function probeFaults(selections) {
 }
 
 async function measure(dir, privateRoot) {
+  const repo = privateRoot ? null : reference(dir)
   const files = privateRoot
     ? collect(privateRoot, ['src', 'tests'], '.py', true)
     : collect(repo, ['zhibian'], '.mjs', false)
@@ -108,7 +148,7 @@ async function measure(dir, privateRoot) {
     ? /^tests\/(.*\/)?(test_[^/]+|[^/]+_test)\.py$/.test(file)
     : /^zhibian\/test\/[^/]+\.test\.mjs$/.test(file))
   assert.ok(modules.length && tests.length, 'No module/test pairs')
-  const { edges, passed } = privateRoot ? { edges: pythonImports(files) } : observe(tests, dir)
+  const { edges, passed } = privateRoot ? { edges: pythonImports(files) } : observe(tests, dir, repo)
   const references = tests.map(test => reach(edges, test))
   const textEdges = new Map()
   for (const [file, content] of files) {
@@ -182,7 +222,8 @@ async function measure(dir, privateRoot) {
   const summary = { files: files.size, modules: modules.length, tests: tests.length, totals }
   if (privateRoot) return summary
   const sha256 = createHash('sha256').update(JSON.stringify([...files])).digest('hex')
-  return { ...summary, sha256, passed, probes: probeFaults(selections), rows, selections }
+  const cliReplay = checkCliLaunches(repo, dir, selections['zhibian/cli.mjs'].impact)
+  return { ...summary, sha256, passed, probes: probeFaults(selections, repo), cliReplay, rows, selections }
 }
 
 async function run() {
@@ -194,7 +235,12 @@ async function run() {
     const { selections, ...data } = await measure(dir, privateRun ? fs.realpathSync.native(target) : null)
     if (flag === '--check') {
       const expected = JSON.parse(fs.readFileSync(new URL('./results.json', import.meta.url)))
+      assert.equal(data.probes.length, 4)
+      for (const probe of data.probes)
+        assert.ok(probe.selected.includes('impact'), 'Impact alone missed ' + probe.test + ' for ' + probe.module)
       assert.deepEqual(data, expected)
+      console.log('Impact alone selected all four regression tests.')
+      console.log('Verified CLI launches by test file.', data.cliReplay)
       console.log('Public benchmark reproduced.', data.totals)
     } else {
       console.log(JSON.stringify(flag === '--details' ? { ...data, selections } : data, null, 2))
