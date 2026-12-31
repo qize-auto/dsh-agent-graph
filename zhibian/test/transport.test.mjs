@@ -194,6 +194,14 @@ test('mcp-auto dynamically binds to active client workspace via MCP roots/list i
   const single = await callTool('open', { mode: 'inspect' })
   assert.equal(fs.realpathSync.native(single.root), fs.realpathSync.native(projB))
   assert.equal(single.inventory.total, 1)
+  // mcp-auto defaults to lite profile (11 core tools) to minimize client context overhead
+  const liteCatalog = await client.listTools()
+  assert.equal(liteCatalog.tools.length, 11)
+  assert.ok(liteCatalog.tools.some((x) => x.name === 'zhibian_impact'))
+  assert.equal(
+    liteCatalog.tools.some((x) => x.name === 'zhibian_seal'),
+    false
+  )
   // Switch to multi-root workspace and notify server -> requires explicit project_key selection
   activeRoots = [
     { uri: pathToFileURL(projA).href, name: 'default-alpha' },

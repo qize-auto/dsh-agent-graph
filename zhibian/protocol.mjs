@@ -478,8 +478,23 @@ tool(
     combination_id: key.optional(),
   }
 )
-export function tools() {
-  return [...catalog.values()]
+export const LITE_TOOLS = new Set([
+  'open',
+  'resume',
+  'read',
+  'locate',
+  'impact',
+  'task',
+  'plan',
+  'changes',
+  'omissions',
+  'evidence',
+  'gate',
+])
+export function tools(profile = 'full') {
+  ensure(['lite', 'full'].includes(profile), 'INVALID_INPUT', 'profile 仅支持 lite 或 full')
+  const list = [...catalog.values()]
+  return profile === 'lite' ? list.filter((x) => LITE_TOOLS.has(x.name)) : list
 }
 export async function invoke(api, name, input) {
   const short = name.replace(/^zhibian_/, '')

@@ -45,6 +45,7 @@ const flags = [
   'paths',
   'remove',
   'base',
+  'profile',
 ]
 const options = Object.fromEntries(
   [...flags, 'port', 'projects', 'aws', 'storage', 'key', 'replica', 'max-chunks'].map((k) => [
@@ -57,10 +58,10 @@ for (const k of ['help', 'version', 'stdin', 'strict', 'repair', 'register', 'in
 const usage = [
   '知变 ' + VERSION + ' · 本地项目分析、交接与恢复',
   '  zhibian inspect <工程路径>',
-  '  zhibian config --root <目录> [--identity <主体>] [--state <外置目录>]',
-  '  zhibian mcp --root <目录> [--mode inspect|local] [--contracts <规则文件>]',
-  '  zhibian mcp-auto [--identity <主体>] [--mode inspect|local] [--default-root <兜底目录>] [--projects <项目清单>]',
-  '  zhibian init [--root <目录>] [--identity <主体>] [--state <外置目录>] [--register] [--key <项目键>] [--projects <项目清单>]',
+  '  zhibian config --root <目录> [--identity <主体>] [--state <外置目录>] [--profile lite|full]',
+  '  zhibian mcp --root <目录> [--mode inspect|local] [--contracts <规则文件>] [--profile lite|full]',
+  '  zhibian mcp-auto [--identity <主体>] [--mode inspect|local] [--profile lite|full] [--default-root <兜底目录>] [--projects <项目清单>]',
+  '  zhibian init [--root <目录>] [--identity <主体>] [--state <外置目录>] [--profile lite|full] [--register] [--key <项目键>] [--projects <项目清单>]',
   '  zhibian projects [--projects <项目清单>] [--remove <项目键>]',
   '  zhibian status [--root <目录>] [--state <外置目录>] [--contracts <规则文件>]',
   '  zhibian diff-impact [--root <目录>] [--base <Git基准引用>] [--contracts <规则文件>]',
@@ -125,6 +126,7 @@ function config(env, values) {
     if (values[field]) args.push('--' + field, path.resolve(values[field]))
   if (values.strict) args.push('--strict')
   if (values.ttl) args.push('--ttl', String(env.ttl))
+  if (values.profile) args.push('--profile', values.profile)
   return { mcpServers: { zhibian: { command: process.execPath, args } } }
 }
 function findGitRoot(startDir) {
@@ -577,8 +579,10 @@ async function main() {
     )
   }
   if (action === 'authority') return write(provision(values.out, jsonInput(values)))
-  if (action === 'tools')
-    return write(tools().map(({ name, description }) => ({ name: 'zhibian_' + name, description })))
+  if (action === 'tools') {
+    const profile = values.profile || process.env.ZHIBIAN_PROFILE || 'full'
+    return write(tools(profile).map(({ name, description }) => ({ name: 'zhibian_' + name, description })))
+  }
   if (action === 'doctor' || action === 'demo') {
     ensure(!arg && !Object.keys(values).length, 'INVALID_INPUT', '演练和诊断无需工程参数')
     const { doctor, demo } = await import('./diagnostics.mjs')
@@ -664,6 +668,11 @@ async function main() {
     'INVALID_INPUT',
     '项目清单支持 mcp、mcp-auto、config 和 call'
   )
+  const profile =
+    values.profile ||
+    process.env.ZHIBIAN_PROFILE ||
+    (['mcp-auto', 'init'].includes(action) ? 'lite' : 'full')
+  ensure(['lite', 'full'].includes(profile), 'INVALID_INPUT', 'profile 仅支持 lite 或 full')
   if (
     action === 'mcp-auto' &&
     !values.root &&
@@ -672,7 +681,7 @@ async function main() {
     !process.env.ZHIBIAN_PROJECTS
   ) {
     const provider = createAutoMcpProvider(values, mode, ttl)
-    return (await import('./mcp.mjs')).start(provider)
+    return (await import('./mcp.mjs')).start(provider, { profile })
   }
   const api = createEndpoint({
     ...resolvedValues,
@@ -680,13 +689,19 @@ async function main() {
     ttl,
     host: ['mcp', 'mcp-auto'].includes(action) ? 'mcp-stdio' : 'cli',
   })
-  if (action === 'mcp' || action === 'mcp-auto') return (await import('./mcp.mjs')).start(api)
+  if (action === 'mcp' || action === 'mcp-auto') return (await import('./mcp.mjs')).start(api, { profile })
   try {
     if (action === 'init') {
       const { doctor } = await import('./diagnostics.mjs')
       const doc = await doctor()
       const opened = await invoke(api, 'open', { mode: 'inspect' })
-      const universalArgs = [cli, 'mcp-auto', '--identity', resolvedValues.identity]
+      const universalArgs = [
+        cli,
+        'mcp-auto',
+        '--identity',
+        resolvedValues.identity,
+        ...(profile === 'full' ? ['--profile', 'full'] : []),
+      ]
       let registryInfo = null
       const regFile = path.resolve(values.projects || process.env.ZHIBIAN_PROJECTS || defaultProjectsFile())
       if (values.register) {
@@ -706,9 +721,19 @@ async function main() {
           total_projects: Object.keys(reg.projects).length,
         }
       }
-      const multiArgs = [cli, 'mcp-auto', '--projects', regFile, '--identity', resolvedValues.identity]
+      const multiArgs = [
+        cli,
+        'mcp-auto',
+        '--projects',
+        regFile,
+        '--identity',
+        resolvedValues.identity,
+        ...(profile === 'full' ? ['--profile', 'full'] : []),
+      ]
       return write({
         version: VERSION,
+        profile,
+        tools_exposed: tools(profile).length,
         doctor: { ok: doc.sqlite_write && doc.git.available, node: doc.node, python: doc.python.available, tools: doc.tools },
         project: {
           root: resolvedValues.root,

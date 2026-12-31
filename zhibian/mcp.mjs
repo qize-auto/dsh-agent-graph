@@ -29,7 +29,8 @@ function parseRootDirs(roots = []) {
   }
   return dirs
 }
-export function serverFor(api) {
+export function serverFor(api, options = {}) {
+  const profile = options.profile || 'full'
   const dynamic = typeof api?.resolveForRoots === 'function'
   const server = new McpServer(
     { name: 'zhibian', title: '知变', version: VERSION },
@@ -89,7 +90,7 @@ export function serverFor(api) {
     { title: '知变接手协议', mimeType: 'text/markdown' },
     (uri) => ({ contents: [{ uri: uri.href, mimeType: 'text/markdown', text: guide }] })
   )
-  for (const { name, description, readOnly, schema } of tools()) {
+  for (const { name, description, readOnly, schema } of tools(profile)) {
     server.registerTool(
       'zhibian_' + name,
       {
@@ -114,8 +115,8 @@ export function serverFor(api) {
   }
   return server
 }
-export function start(api) {
-  const handle = serveStdio(() => serverFor(api), {
+export function start(api, options = {}) {
+  const handle = serveStdio(() => serverFor(api, options), {
     onerror: () => process.stderr.write('Zhibian MCP protocol error\n'),
   })
   const close = () => handle.close().finally(() => api.close())
