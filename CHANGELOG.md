@@ -4,6 +4,11 @@ All notable changes to Zhibian (`zhibian-mcp`) are documented in this file.
 
 ## [1.3.0] - Unreleased
 
+### Reproducible benchmarks
+- Compared test selection on 43 JavaScript modules with observed module loads from 62 test files. Added four controlled regressions, including a subprocess case that static analysis missed.
+- Added an aggregate-only study of a separate Python project and a local runner for other source trees.
+- Added [methods, raw counts and limitations](benchmarks/README.md). CI replays the public benchmark on Ubuntu, macOS and Windows.
+
 ### Developer experience
 - Start with 11 tools in the default lite profile for `mcp-auto` and `init`. Use `--profile full` to expose all 27 tools for advanced collaboration and recovery.
 - Added English onboarding, MCP tool descriptions, CLI help and offline report labels.
@@ -26,7 +31,7 @@ All notable changes to Zhibian (`zhibian-mcp`) are documented in this file.
   - Frontend template literal URLs, `+` string concatenation, URL constants, and `axios.create({ baseURL })` / `ky.create` / `ofetch.create`.
   - Go (Gin/Echo/Chi `r.Group`, Go 1.22+ `net/http` method routes) and Java (Spring `@RequestMapping` + `@GetMapping`/`@PostMapping` relative & absolute paths).
   - Automatic DTO contract inference across Python (`BaseModel` / `@dataclass`), Go, Java, C#, Rust ↔ TypeScript (`interface`/`type`/`enum`/`class` and `types/*.ts` / `schemas.ts` / `models.ts` / `dto.ts`).
-- **High-Precision Hub Pruning (`impact(focus=true, compact=true)`)**: Identifier-boundary stem-first tokenization, mention-only markdown filtering, configurable `focusStopwords` and `sharedAppendDocs` in `tools/zhibian.json`, and compact payloads (-86%+ bytes).
+- **High-Precision Hub Pruning (`impact(focus=true, compact=true)`)**: Identifier-boundary stem-first tokenization, mention-only markdown filtering, configurable `focusStopwords` and `sharedAppendDocs` in `tools/zhibian.json`, and compact responses. See the [measured byte counts](benchmarks/README.md#how-much-context-does-compact-mode-save) for a reproducible comparison.
 - **Precision Runtime Blind Spots & Offline HTML Explorer**: Eliminates JS `.exec()` false positives, reports safe line numbers and allowlisted tokens, and adds interactive focused (Hub-pruned) filtering, Hub/blind-spot badges, and responsive ROI cards to offline HTML reports.
 - **Multi-Project CLI & Registry (`zhibian init --register`, `zhibian projects`, `zhibian status`)**: One-command onboarding, multi-repo catalog management (`~/.zhibian/projects.json`), and universal client config generation.
 - **Open-Source Readiness**: Added `.gitattributes`, cross-platform GitHub Actions CI matrix (Ubuntu/macOS/Windows), `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, safe `.env.example` / `.env.template` allowance, and U+2028/U+2029 HTML JSON escaping.

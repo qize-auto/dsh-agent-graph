@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="286" viewBox="0 0 1000 286" role="img" aria-labelledby="heading desc">
+  <title id="heading">Reviewing 43 JavaScript modules in Zhibian</title>
+  <desc id="desc">Recursive path search selected 1,920 module and test pairs. Zhibian plus filename search selected 1,768. Full and compact responses totaled 1,164,647 and 219,893 bytes respectively.</desc>
+  <rect width="1000" height="286" rx="20" fill="#0d1b30"/>
+  <g font-family="system-ui, sans-serif" fill="#f1f5fc">
+    <g font-size="16" font-weight="650" letter-spacing="2" fill="#8cd9cc">
+      <text x="36" y="42">TEST SELECTION</text>
+      <text x="536" y="42">IMPACT RESPONSES</text>
+    </g>
+    <path d="M500 32V254" stroke="#394862"/>
+    <g font-size="30" font-weight="700">
+      <text x="36" y="88">152 fewer pairs</text>
+      <text x="536" y="88">81.1% fewer bytes</text>
+    </g>
+    <g font-size="19" fill="#cfdbec">
+      <text x="36" y="137">Recursive path search</text>
+      <text x="36" y="209">Zhibian + filename search</text>
+      <text x="536" y="137">Full</text>
+      <text x="536" y="209">Compact</text>
+    </g>
+    <g font-size="20" font-weight="600" text-anchor="end" style="font-variant-numeric:tabular-nums">
+      <text x="460" y="137">1,920</text>
+      <text x="460" y="209">1,768</text>
+      <text x="960" y="137">1,164,647</text>
+      <text x="960" y="209">219,893</text>
+    </g>
+    <path d="M44 160h408M544 160h408" stroke="#91a6c3" stroke-width="16" stroke-linecap="round"/>
+    <g fill="#58dcc0">
+      <rect x="36" y="224" width="390.4" height="16" rx="8"/>
+      <rect x="536" y="224" width="80.1" height="16" rx="8"/>
+    </g>
+  </g>
+</svg>

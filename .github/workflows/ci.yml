@@ -22,3 +22,15 @@ jobs:
       - run: npm ci --prefix zhibian --ignore-scripts
       - run: node zhibian/cli.mjs doctor
       - run: npm test
+      - name: Test the scorer and private output format
+        run: node --test benchmarks/benchmark.test.mjs
+      - uses: actions/checkout@v6
+        with:
+          ref: c56cbc54f784b9d5aa577e3285ae272204be6945
+          path: reference
+          persist-credentials: false
+      - name: Install the reference project's locked dependencies
+        run: npm ci --prefix reference/zhibian --ignore-scripts
+      - name: Reproduce the public measurements and fault probes
+        working-directory: reference
+        run: node ../benchmarks/review.mjs --check

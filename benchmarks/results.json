@@ -1,0 +1,1737 @@
+{
+  "files": 122,
+  "modules": 43,
+  "tests": 62,
+  "totals": {
+    "reference": 1760,
+    "literal": {
+      "hits": 55,
+      "missed": 1705,
+      "extra": 8
+    },
+    "byName": {
+      "hits": 63,
+      "missed": 1697,
+      "extra": 11
+    },
+    "recursive": {
+      "hits": 1760,
+      "missed": 0,
+      "extra": 184
+    },
+    "bounded": {
+      "hits": 1760,
+      "missed": 0,
+      "extra": 160
+    },
+    "impact": {
+      "hits": 1760,
+      "missed": 0,
+      "extra": 0
+    },
+    "combined": {
+      "hits": 1760,
+      "missed": 0,
+      "extra": 8
+    },
+    "downstream": 2548,
+    "focused": 504,
+    "fullBytes": 1164647,
+    "compactBytes": 219893,
+    "smaller": 41
+  },
+  "sha256": "a40bfdba480a5d5e7993ef7943b8d57ff2273853d5fc2b40c5e3219fba1b2d38",
+  "passed": 208,
+  "probes": [
+    {
+      "module": "cli.mjs",
+      "test": "english.test.mjs",
+      "clean": "pass",
+      "injected": "assertion failed",
+      "selected": [
+        "literal",
+        "byName",
+        "recursive",
+        "bounded",
+        "combined"
+      ]
+    },
+    {
+      "module": "analysis.mjs",
+      "test": "retrieval.test.mjs",
+      "clean": "pass",
+      "injected": "assertion failed",
+      "selected": [
+        "reference",
+        "recursive",
+        "bounded",
+        "impact",
+        "combined"
+      ]
+    },
+    {
+      "module": "ranking.mjs",
+      "test": "ranking.test.mjs",
+      "clean": "pass",
+      "injected": "assertion failed",
+      "selected": [
+        "reference",
+        "byName",
+        "recursive",
+        "bounded",
+        "impact",
+        "combined"
+      ]
+    },
+    {
+      "module": "retrieval.mjs",
+      "test": "retrieval.test.mjs",
+      "clean": "pass",
+      "injected": "assertion failed",
+      "selected": [
+        "reference",
+        "byName",
+        "recursive",
+        "bounded",
+        "impact",
+        "combined"
+      ]
+    }
+  ],
+  "rows": {
+    "zhibian/analysis.mjs": {
+      "reference": 59,
+      "literal": {
+        "hits": 4,
+        "missed": 55,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 4,
+        "missed": 55,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 59,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 59,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 59,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 59,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 91,
+      "focused": 19,
+      "fullBytes": 40428,
+      "compactBytes": 6901,
+      "smaller": 1
+    },
+    "zhibian/archive.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 76,
+      "focused": 3,
+      "fullBytes": 32690,
+      "compactBytes": 4680,
+      "smaller": 1
+    },
+    "zhibian/assertions.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 76,
+      "focused": 3,
+      "fullBytes": 33071,
+      "compactBytes": 4569,
+      "smaller": 1
+    },
+    "zhibian/attestations.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 1,
+        "missed": 56,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 75,
+      "focused": 2,
+      "fullBytes": 33401,
+      "compactBytes": 4626,
+      "smaller": 1
+    },
+    "zhibian/authority.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 9,
+        "missed": 48,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 10,
+        "missed": 47,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 88,
+      "focused": 22,
+      "fullBytes": 39343,
+      "compactBytes": 6727,
+      "smaller": 1
+    },
+    "zhibian/boundaries.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 1,
+        "missed": 56,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 87,
+      "focused": 9,
+      "fullBytes": 38328,
+      "compactBytes": 5537,
+      "smaller": 1
+    },
+    "zhibian/candidates.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 1,
+        "missed": 56,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 75,
+      "focused": 2,
+      "fullBytes": 33981,
+      "compactBytes": 5514,
+      "smaller": 1
+    },
+    "zhibian/case-runs.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 86,
+      "focused": 11,
+      "fullBytes": 37572,
+      "compactBytes": 5611,
+      "smaller": 1
+    },
+    "zhibian/cli.mjs": {
+      "reference": 0,
+      "literal": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 8
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 8
+      },
+      "recursive": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 8
+      },
+      "bounded": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 6
+      },
+      "impact": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 8
+      },
+      "downstream": 0,
+      "focused": 0,
+      "fullBytes": 2996,
+      "compactBytes": 3001,
+      "smaller": 0
+    },
+    "zhibian/common.mjs": {
+      "reference": 61,
+      "literal": {
+        "hits": 11,
+        "missed": 50,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 11,
+        "missed": 50,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 61,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 61,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 61,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 61,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 114,
+      "focused": 114,
+      "fullBytes": 58263,
+      "compactBytes": 17473,
+      "smaller": 1
+    },
+    "zhibian/cooperation.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 86,
+      "focused": 8,
+      "fullBytes": 38040,
+      "compactBytes": 5413,
+      "smaller": 1
+    },
+    "zhibian/diagnostics.mjs": {
+      "reference": 0,
+      "literal": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 1
+      },
+      "recursive": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 8
+      },
+      "bounded": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 6
+      },
+      "impact": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 1,
+      "focused": 1,
+      "fullBytes": 2831,
+      "compactBytes": 2481,
+      "smaller": 1
+    },
+    "zhibian/http.mjs": {
+      "reference": 1,
+      "literal": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 8
+      },
+      "bounded": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 6
+      },
+      "impact": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 2,
+      "focused": 2,
+      "fullBytes": 2527,
+      "compactBytes": 1884,
+      "smaller": 1
+    },
+    "zhibian/intelligence.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 76,
+      "focused": 2,
+      "fullBytes": 33884,
+      "compactBytes": 4737,
+      "smaller": 1
+    },
+    "zhibian/knowledge.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 1,
+        "missed": 56,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 75,
+      "focused": 4,
+      "fullBytes": 33312,
+      "compactBytes": 4999,
+      "smaller": 1
+    },
+    "zhibian/languages.mjs": {
+      "reference": 60,
+      "literal": {
+        "hits": 0,
+        "missed": 60,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 60,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 60,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 60,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 60,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 60,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 96,
+      "focused": 3,
+      "fullBytes": 40295,
+      "compactBytes": 4716,
+      "smaller": 1
+    },
+    "zhibian/legacy.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 1,
+        "missed": 56,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 75,
+      "focused": 2,
+      "fullBytes": 32321,
+      "compactBytes": 4470,
+      "smaller": 1
+    },
+    "zhibian/mcp.mjs": {
+      "reference": 1,
+      "literal": {
+        "hits": 0,
+        "missed": 1,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 1,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 8
+      },
+      "bounded": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 6
+      },
+      "impact": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 4,
+      "focused": 4,
+      "fullBytes": 3539,
+      "compactBytes": 2273,
+      "smaller": 1
+    },
+    "zhibian/messages.mjs": {
+      "reference": 1,
+      "literal": {
+        "hits": 0,
+        "missed": 1,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 1,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 8
+      },
+      "bounded": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 6
+      },
+      "impact": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 5,
+      "focused": 4,
+      "fullBytes": 3688,
+      "compactBytes": 2046,
+      "smaller": 1
+    },
+    "zhibian/observer.mjs": {
+      "reference": 1,
+      "literal": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 8
+      },
+      "bounded": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 6
+      },
+      "impact": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 2,
+      "focused": 2,
+      "fullBytes": 2375,
+      "compactBytes": 1676,
+      "smaller": 1
+    },
+    "zhibian/packet-check.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 76,
+      "focused": 3,
+      "fullBytes": 33972,
+      "compactBytes": 4785,
+      "smaller": 1
+    },
+    "zhibian/parsers.mjs": {
+      "reference": 60,
+      "literal": {
+        "hits": 0,
+        "missed": 60,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 60,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 60,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 60,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 60,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 60,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 95,
+      "focused": 16,
+      "fullBytes": 41271,
+      "compactBytes": 6423,
+      "smaller": 1
+    },
+    "zhibian/projection.mjs": {
+      "reference": 58,
+      "literal": {
+        "hits": 0,
+        "missed": 58,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 58,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 58,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 58,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 58,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 58,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 77,
+      "focused": 7,
+      "fullBytes": 33992,
+      "compactBytes": 5218,
+      "smaller": 1
+    },
+    "zhibian/protocol.mjs": {
+      "reference": 9,
+      "literal": {
+        "hits": 8,
+        "missed": 1,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 8,
+        "missed": 1,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 9,
+        "missed": 0,
+        "extra": 6
+      },
+      "bounded": {
+        "hits": 9,
+        "missed": 0,
+        "extra": 4
+      },
+      "impact": {
+        "hits": 9,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 9,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 14,
+      "focused": 13,
+      "fullBytes": 8413,
+      "compactBytes": 3391,
+      "smaller": 1
+    },
+    "zhibian/ranking.mjs": {
+      "reference": 59,
+      "literal": {
+        "hits": 0,
+        "missed": 59,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 1,
+        "missed": 58,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 59,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 59,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 59,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 59,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 92,
+      "focused": 13,
+      "fullBytes": 39379,
+      "compactBytes": 5694,
+      "smaller": 1
+    },
+    "zhibian/records.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 76,
+      "focused": 3,
+      "fullBytes": 32935,
+      "compactBytes": 4925,
+      "smaller": 1
+    },
+    "zhibian/refusals.mjs": {
+      "reference": 58,
+      "literal": {
+        "hits": 0,
+        "missed": 58,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 58,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 58,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 58,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 58,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 58,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 77,
+      "focused": 4,
+      "fullBytes": 34032,
+      "compactBytes": 5058,
+      "smaller": 1
+    },
+    "zhibian/registry.mjs": {
+      "reference": 1,
+      "literal": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 7
+      },
+      "bounded": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 5
+      },
+      "impact": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 2,
+      "focused": 2,
+      "fullBytes": 2626,
+      "compactBytes": 1928,
+      "smaller": 1
+    },
+    "zhibian/replica.mjs": {
+      "reference": 2,
+      "literal": {
+        "hits": 2,
+        "missed": 0,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 2,
+        "missed": 0,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 2,
+        "missed": 0,
+        "extra": 8
+      },
+      "bounded": {
+        "hits": 2,
+        "missed": 0,
+        "extra": 6
+      },
+      "impact": {
+        "hits": 2,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 2,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 3,
+      "focused": 3,
+      "fullBytes": 3253,
+      "compactBytes": 2219,
+      "smaller": 1
+    },
+    "zhibian/report.mjs": {
+      "reference": 1,
+      "literal": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 1
+      },
+      "recursive": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 8
+      },
+      "bounded": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 6
+      },
+      "impact": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 3,
+      "focused": 3,
+      "fullBytes": 2868,
+      "compactBytes": 1823,
+      "smaller": 1
+    },
+    "zhibian/retention.mjs": {
+      "reference": 1,
+      "literal": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 8
+      },
+      "bounded": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 6
+      },
+      "impact": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 1,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 2,
+      "focused": 2,
+      "fullBytes": 2516,
+      "compactBytes": 1803,
+      "smaller": 1
+    },
+    "zhibian/retrieval.mjs": {
+      "reference": 59,
+      "literal": {
+        "hits": 0,
+        "missed": 59,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 1,
+        "missed": 58,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 59,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 59,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 59,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 59,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 91,
+      "focused": 13,
+      "fullBytes": 39906,
+      "compactBytes": 5956,
+      "smaller": 1
+    },
+    "zhibian/risk.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 75,
+      "focused": 2,
+      "fullBytes": 31752,
+      "compactBytes": 4561,
+      "smaller": 1
+    },
+    "zhibian/runtime.mjs": {
+      "reference": 60,
+      "literal": {
+        "hits": 0,
+        "missed": 60,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 60,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 60,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 60,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 60,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 60,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 96,
+      "focused": 5,
+      "fullBytes": 39964,
+      "compactBytes": 4800,
+      "smaller": 1
+    },
+    "zhibian/service.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 5,
+        "missed": 52,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 5,
+        "missed": 52,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 74,
+      "focused": 74,
+      "fullBytes": 43589,
+      "compactBytes": 15925,
+      "smaller": 1
+    },
+    "zhibian/snapshot.mjs": {
+      "reference": 60,
+      "literal": {
+        "hits": 3,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 3,
+        "missed": 57,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 60,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 60,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 60,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 60,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 94,
+      "focused": 15,
+      "fullBytes": 40720,
+      "compactBytes": 6157,
+      "smaller": 1
+    },
+    "zhibian/store.mjs": {
+      "reference": 58,
+      "literal": {
+        "hits": 1,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 1,
+        "missed": 57,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 58,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 58,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 58,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 58,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 76,
+      "focused": 76,
+      "fullBytes": 41533,
+      "compactBytes": 13735,
+      "smaller": 1
+    },
+    "zhibian/syntax-worker.mjs": {
+      "reference": 0,
+      "literal": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 61
+      },
+      "bounded": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 61
+      },
+      "impact": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 0,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 0,
+      "focused": 0,
+      "fullBytes": 1316,
+      "compactBytes": 1320,
+      "smaller": 0
+    },
+    "zhibian/tasks.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 86,
+      "focused": 6,
+      "fullBytes": 36321,
+      "compactBytes": 5145,
+      "smaller": 1
+    },
+    "zhibian/tracking.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 86,
+      "focused": 12,
+      "fullBytes": 37811,
+      "compactBytes": 6090,
+      "smaller": 1
+    },
+    "zhibian/vault.mjs": {
+      "reference": 7,
+      "literal": {
+        "hits": 7,
+        "missed": 0,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 7,
+        "missed": 0,
+        "extra": 1
+      },
+      "recursive": {
+        "hits": 7,
+        "missed": 0,
+        "extra": 8
+      },
+      "bounded": {
+        "hits": 7,
+        "missed": 0,
+        "extra": 6
+      },
+      "impact": {
+        "hits": 7,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 7,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 12,
+      "focused": 12,
+      "fullBytes": 8925,
+      "compactBytes": 4807,
+      "smaller": 1
+    },
+    "zhibian/wiki.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 76,
+      "focused": 2,
+      "fullBytes": 32310,
+      "compactBytes": 4443,
+      "smaller": 1
+    },
+    "zhibian/witness.mjs": {
+      "reference": 57,
+      "literal": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "byName": {
+        "hits": 0,
+        "missed": 57,
+        "extra": 0
+      },
+      "recursive": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "bounded": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 1
+      },
+      "impact": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "combined": {
+        "hits": 57,
+        "missed": 0,
+        "extra": 0
+      },
+      "downstream": 75,
+      "focused": 1,
+      "fullBytes": 32358,
+      "compactBytes": 4353,
+      "smaller": 1
+    }
+  }
+}
