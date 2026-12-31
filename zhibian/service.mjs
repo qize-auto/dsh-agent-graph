@@ -1125,6 +1125,7 @@ export function createService(settings) {
       const c = appendDelta(s, beforeGraph, g, t, env.actor, required(a.reason, 'reason'), l, {
         budget: env.budget,
         isolate_git_drift: Boolean(a.isolate_git_drift),
+        sync_git_commit: Boolean(a.sync_git_commit),
       })
       ensure(
         !c?.initial.some((x) => x.type === 'unobserved'),
@@ -1171,6 +1172,7 @@ export function createService(settings) {
         affected_count: c?.affected_count || 0,
         changes: c?.initial || [],
         pre_existing_git: c?.pre_existing_git || [],
+        synced_git_commit: c?.synced_git_commit || [],
         transitions: c?.transitions || [],
         basis_id: decisionBasis(s, g, t),
       }

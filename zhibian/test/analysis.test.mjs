@@ -219,3 +219,53 @@ test('focusDownstream uses stem tokens first so shared parent directories do not
     false
   )
 })
+test('cross-file Python include_router, axios baseURL, string concat, Go Gin groups and Java Spring routes link cross-stack', () => {
+  const a = graph({
+    'backend/routes/orders.py': [
+      'from fastapi import APIRouter',
+      'router = APIRouter(prefix="/orders")',
+      '@router.get("/{order_id}")',
+      'def get_order(order_id: str):',
+      '    return {"id": order_id}',
+    ].join('\n'),
+    'backend/main.py': [
+      'from fastapi import FastAPI',
+      'from backend.routes.orders import router as orders_router',
+      'app = FastAPI()',
+      'app.include_router(orders_router, prefix="/api/v1")',
+    ].join('\n'),
+    'go/go.mod': 'module example.local/api\n\ngo 1.24\n',
+    'go/server.go': [
+      'package main',
+      'func mount(r Router) {',
+      '  v1 := r.Group("/api/v1")',
+      '  v1.GET("/shipments/:id", getShipment)',
+      '}',
+    ].join('\n'),
+    'java/BillingController.java': [
+      'package com.demo;',
+      '@RequestMapping("/api/v1/billing")',
+      'public class BillingController {',
+      '  @GetMapping("/{invoiceId}/pdf")',
+      '  public byte[] pdf(String invoiceId) { return null; }',
+      '}',
+    ].join('\n'),
+    'frontend/api.ts': [
+      'import axios from "axios"',
+      'const API_BASE = "/api/v1"',
+      'const apiClient = axios.create({ baseURL: API_BASE })',
+      'export function fetchOrder(id: string) {',
+      '  return apiClient.get("/orders/" + id)',
+      '}',
+      'export function fetchShipment(id: string) {',
+      '  return fetch(API_BASE + "/shipments/" + id)',
+      '}',
+      'export function fetchInvoicePdf(id: string) {',
+      '  return fetch(`${API_BASE}/billing/${id}/pdf`)',
+      '}',
+    ].join('\n'),
+  })
+  assert.ok(impact(a, ['backend/routes/orders.py'], { focus: true }).focused.some((x) => x.path === 'frontend/api.ts'))
+  assert.ok(impact(a, ['go/server.go'], { focus: true }).focused.some((x) => x.path === 'frontend/api.ts'))
+  assert.ok(impact(a, ['java/BillingController.java'], { focus: true }).focused.some((x) => x.path === 'frontend/api.ts'))
+})

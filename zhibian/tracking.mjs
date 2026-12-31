@@ -77,6 +77,71 @@ export function appendDelta(s, before, after, task, actor, reason, db, options =
   if (before.snapshot_id === after.snapshot_id && before.graph_version === after.graph_version) return null
   const delta = changes(before, after, options)
   const preExistingGit = []
+  const syncedGitCommit = []
+  if (options.sync_git_commit && !options.existing) {
+    const workingPaths = new Set(delta.initial.filter((x) => !x.layer).map((x) => x.path))
+    const candidateSynced = []
+    const nonSyncedNonRef = []
+    const refEvents = []
+    for (const ev of delta.initial) {
+      if (ev.layer === 'ref') {
+        refEvents.push(ev)
+        continue
+      }
+      if ((ev.layer === 'index' || ev.layer === 'head') && !workingPaths.has(ev.path)) {
+        const beforeNode = before.nodes[ev.path]
+        const afterNode = after.nodes[ev.path]
+        const afterBlob = ev.after ? ev.after.split(':')[1] : null
+        const workingUnchanged = Boolean(
+          beforeNode &&
+            afterNode &&
+            beforeNode.hash === afterNode.hash &&
+            beforeNode.scope === afterNode.scope
+        )
+        const matchesWorking = Boolean(
+          afterBlob && (afterBlob === afterNode.git_hash || afterBlob === afterNode.git_normalized)
+        )
+        const deletedSync = ev.type === 'deleted' && !beforeNode && !afterNode
+        if ((workingUnchanged && matchesWorking) || deletedSync) {
+          candidateSynced.push(ev)
+          continue
+        }
+      }
+      nonSyncedNonRef.push(ev)
+    }
+    if (candidateSynced.length || (refEvents.length && !nonSyncedNonRef.length && !workingPaths.size)) {
+      const syncedSet = new Set(candidateSynced)
+      if (!nonSyncedNonRef.length && !workingPaths.size) {
+        for (const ev of refEvents) syncedSet.add(ev)
+      }
+      const keptInitial = []
+      const syncedRoots = new Set()
+      for (const ev of delta.initial) {
+        if (syncedSet.has(ev)) {
+          syncedGitCommit.push(ev)
+          syncedRoots.add(ev.path)
+        } else {
+          keptInitial.push(ev)
+        }
+      }
+      const stillActiveRoots = new Set(keptInitial.map((x) => x.path))
+      delta.initial = keptInitial
+      delta.roots = delta.roots.filter((r) => !syncedRoots.has(r) || stillActiveRoots.has(r))
+      delta.affected = delta.affected
+        .map((item) => {
+          const remainingCauses = item.causes.filter(
+            (c) => !syncedRoots.has(c.root) || stillActiveRoots.has(c.root)
+          )
+          if (!remainingCauses.length) return null
+          return {
+            ...item,
+            causes: remainingCauses,
+            roots: item.roots.filter((r) => !syncedRoots.has(r) || stillActiveRoots.has(r)),
+          }
+        })
+        .filter(Boolean)
+    }
+  }
   if (options.isolate_git_drift && task && !options.existing) {
     const workingPaths = new Set(delta.initial.filter((x) => !x.layer).map((x) => x.path))
     const inScope = (p) => !task.scope.length || task.scope.some((k) => matches(k, p))
@@ -128,6 +193,7 @@ export function appendDelta(s, before, after, task, actor, reason, db, options =
     reason,
     initial: delta.initial,
     pre_existing_git: preExistingGit,
+    synced_git_commit: syncedGitCommit,
     roots: delta.roots,
     transitions: delta.transitions,
     affected_count: delta.affected.length,
@@ -163,7 +229,9 @@ export function appendDelta(s, before, after, task, actor, reason, db, options =
     for (const entry of s.retirements || [])
       if (entry.seq > change.seq && !laterRemovals.has(entry.path)) laterRemovals.set(entry.path, entry.delta)
   }
-  const touchedTasks = new Set([own])
+  const pureCommitSync =
+    syncedGitCommit.length > 0 && !delta.initial.length && !delta.affected.length && !options.existing
+  const touchedTasks = new Set(pureCommitSync ? [] : [own])
   const pendingOwners = new Map()
   for (const ob of Object.values(s.obligations)) {
     if (ob.state === 'closed' || !s.tasks[ob.task]) continue
@@ -243,8 +311,10 @@ export function appendDelta(s, before, after, task, actor, reason, db, options =
     change.affected_count = distinct(change.opened.map((k) => s.obligations[k].object)).length
   if (!options.existing) s.changesets.push(change)
   s.impact_seq = s.seq
-  invalidateReviews(s)
-  for (const h of Object.values(s.handoffs)) if (h.status === 'offered') h.status = 'invalidated'
+  if (!pureCommitSync) {
+    invalidateReviews(s)
+    for (const h of Object.values(s.handoffs)) if (h.status === 'offered') h.status = 'invalidated'
+  }
   if (db) {
     change.previous_graph = s.graph_ref
     s.graph_ref = db.save(after)

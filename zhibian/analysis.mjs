@@ -76,6 +76,8 @@ export function analyze(scan, options = {}) {
       mode: f.mode,
       size: f.size,
       test: testFile,
+      ...(f.gitHash ? { git_hash: f.gitHash } : {}),
+      ...(f.gitNormalized ? { git_normalized: f.gitNormalized } : {}),
       ...(runtimeSignals.length ? { runtime_signals: runtimeSignals } : {}),
     }
     if (f.scope === 'text' && /\.mdx?$/i.test(f.rel)) {

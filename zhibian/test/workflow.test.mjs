@@ -271,3 +271,113 @@ test('impact compact mode shrinks payload and policy supports custom sharedAppen
   a.close()
   b.close()
 })
+test('sync_git_commit preserves verified obligations on same-content commit while failing closed on index divergence', async (t) => {
+  const fs = await import('node:fs')
+  const os = await import('node:os')
+  const path = await import('node:path')
+  const { execFileSync } = await import('node:child_process')
+  const { createService } = await import('../service.mjs')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zb-sync-commit-'))
+  const root = path.join(dir, 'repo')
+  const state = path.join(dir, 'state')
+  fs.mkdirSync(root)
+  let api = null
+  t.after(() => {
+    api?.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  const git = (...args) =>
+    execFileSync(
+      'git',
+      ['-c', 'core.autocrlf=false', '-c', 'user.name=Test', '-c', 'user.email=test@local', '-c', 'core.hooksPath=', ...args],
+      { cwd: root, windowsHide: true }
+    )
+  git('init', '-q')
+  fs.writeFileSync(path.join(root, 'a.js'), 'export const a = 1\n')
+  fs.writeFileSync(path.join(root, 'b.js'), 'import { a } from "./a.js"\nexport const b = a\n')
+  git('add', '.')
+  git('commit', '-qm', 'init')
+  api = createService({ root, state, identity: 'dev' })
+  const { project_id } = await api.call('open', { mode: 'enroll', op_id: 'op-sc-enroll' })
+  const created = await api.call('task', {
+    action: 'create',
+    op_id: 'op-sc-task',
+    project_id,
+    goal: 'update a and commit',
+    paths: ['a.js'],
+    criteria: ['verified'],
+  })
+  let rev = created.task_rev
+  const lease = created.lease_epoch
+  fs.writeFileSync(path.join(root, 'a.js'), 'export const a = 2\n')
+  const rec1 = await api.call('changes', {
+    action: 'record',
+    op_id: 'op-sc-chg1',
+    project_id,
+    task_id: created.task_id,
+    task_rev: rev,
+    lease_epoch: lease,
+    reason: 'update a to 2',
+  })
+  rev = rec1.task_rev
+  let basis = rec1.basis_id
+  for (const [idx, item] of [
+    ['a.js', 'inspect', 'checked a.js'],
+    ['b.js', 'inspect', 'checked b.js'],
+    ['@task', 'verified', 'criteria verified'],
+  ].entries()) {
+    const ev = await api.call('evidence', {
+      action: 'pass',
+      op_id: 'op-sc-ev-' + idx,
+      project_id,
+      task_id: created.task_id,
+      task_rev: rev,
+      lease_epoch: lease,
+      basis,
+      paths: [item[0]],
+      requirement: item[1],
+      detail: item[2],
+    })
+    basis = ev.basis_id
+    rev = ev.task_rev
+  }
+  const beforeCommitGate = await api.call('gate', { project_id, task_id: created.task_id })
+  assert.equal(beforeCommitGate.status, 'pass')
+  // Commit the exact already-recorded working bytes to HEAD & index
+  git('add', 'a.js')
+  git('commit', '-qm', 'commit verified a=2')
+  const recSync = await api.call('changes', {
+    action: 'record',
+    op_id: 'op-sc-sync',
+    project_id,
+    task_id: created.task_id,
+    task_rev: rev,
+    lease_epoch: lease,
+    sync_git_commit: true,
+    reason: 'sync committed HEAD/index matching verified working tree',
+  })
+  rev = recSync.task_rev
+  assert.equal(recSync.changes.length, 0)
+  assert.ok(recSync.synced_git_commit.length >= 2)
+  const afterSyncGate = await api.call('gate', { project_id, task_id: created.task_id })
+  assert.equal(afterSyncGate.status, 'pass')
+  assert.equal(afterSyncGate.counts.required, 0)
+  // Security fail-closed: stage tampered bytes in index then restore working tree -> must NOT suppress!
+  fs.writeFileSync(path.join(root, 'a.js'), 'export const a = 999\n')
+  git('add', 'a.js')
+  fs.writeFileSync(path.join(root, 'a.js'), 'export const a = 2\n')
+  const recTamper = await api.call('changes', {
+    action: 'record',
+    op_id: 'op-sc-tamper',
+    project_id,
+    task_id: created.task_id,
+    task_rev: rev,
+    lease_epoch: lease,
+    sync_git_commit: true,
+    reason: 'attempt sync on diverged index',
+  })
+  assert.ok(recTamper.changes.some((x) => x.path === 'a.js' && x.layer === 'index'))
+  const afterTamperGate = await api.call('gate', { project_id, task_id: created.task_id })
+  assert.equal(afterTamperGate.status, 'block')
+  assert.ok(afterTamperGate.required.some((r) => r.object === 'a.js' && r.claim === 'inspect_index'))
+})

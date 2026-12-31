@@ -166,11 +166,12 @@ tool('plan', 'draft 推演影响。save 绑定任务与原因，记录预期范�
   symbol: value,
   ...page,
 })
-tool('changes', '比较现场与已登记、首次或任务基线。record 持久化本轮差异，追加义务并重新打开过期复核。isolate_git_drift=true 可自动分离任务外历史 Git 提交漂移。', {
+tool('changes', '比较现场与已登记、首次或任务基线。record 持久化本轮差异，追加义务并重新打开过期复核。isolate_git_drift=true 可自动分离任务外历史 Git 提交漂移；sync_git_commit=true 在工作区字节未变且仅将已登记内容提交至 HEAD/index 时避免无意义重开已验义务。', {
   action: action('diff', 'record', 'replay'),
   batch_size: count.min(1).max(500).optional(),
   full: z.boolean().optional(),
   isolate_git_drift: z.boolean().optional(),
+  sync_git_commit: z.boolean().optional(),
   compare: action('initial', 'task', 'latest'),
   ...feature,
   ...page,

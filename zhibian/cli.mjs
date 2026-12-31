@@ -2,11 +2,13 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { provision, generateRunKey } from './authority.mjs'
 import { createEndpoint } from './registry.mjs'
-import { VERSION, Problem, ensure } from './common.mjs'
+import { VERSION, Problem, digest, distinct, ensure, inside, required } from './common.mjs'
 import { failure, invoke, tools } from './protocol.mjs'
 
 const cli = fileURLToPath(import.meta.url)
@@ -37,6 +39,10 @@ const flags = [
   'rounds',
   'reason',
   'default-root',
+  'cmd',
+  'cwd',
+  'paths',
+  'remove',
 ]
 const options = Object.fromEntries(
   [...flags, 'port', 'projects', 'aws', 'storage', 'key', 'replica', 'max-chunks'].map((k) => [
@@ -44,15 +50,18 @@ const options = Object.fromEntries(
     { type: 'string' },
   ])
 )
-for (const k of ['help', 'version', 'stdin', 'strict', 'repair']) options[k] = { type: 'boolean' }
+for (const k of ['help', 'version', 'stdin', 'strict', 'repair', 'register', 'include-edited'])
+  options[k] = { type: 'boolean' }
 const usage = [
   '知变 ' + VERSION + ' · 本地项目分析、交接与恢复',
   '  zhibian inspect <工程路径>',
   '  zhibian config --root <目录> [--identity <主体>] [--state <外置目录>]',
   '  zhibian mcp --root <目录> [--mode inspect|local] [--contracts <规则文件>]',
-  '  zhibian mcp-auto [--identity <主体>] [--mode inspect|local] [--default-root <兜底目录>]',
-  '  zhibian init [--root <目录>] [--identity <主体>] [--state <外置目录>]',
+  '  zhibian mcp-auto [--identity <主体>] [--mode inspect|local] [--default-root <兜底目录>] [--projects <项目清单>]',
+  '  zhibian init [--root <目录>] [--identity <主体>] [--state <外置目录>] [--register] [--key <项目键>] [--projects <项目清单>]',
+  '  zhibian projects [--projects <项目清单>] [--remove <项目键>]',
   '  zhibian status [--root <目录>] [--state <外置目录>] [--contracts <规则文件>]',
+  '  zhibian run-tests --cmd <测试命令> [--root <目录>] [--task <任务号>] [--identity <主体>] [--paths <通配符列表>] [--include-edited]',
   '  zhibian call <工具名> --root <目录> [--json <对象> | --stdin]',
   '  zhibian client-key --out <全新凭据.token>。使用 --run-key <凭据文件> 绑定持有客户端。',
   '  独立 Git 工作树另需 --git-common <主仓库的 Git 公共目录>。',
@@ -125,11 +134,97 @@ function findGitRoot(startDir) {
     cur = parent
   }
 }
-function autoResolveValues(values) {
+function defaultProjectsFile() {
+  return path.join(os.homedir(), '.zhibian', 'projects.json')
+}
+function sanitizeProjectKey(raw) {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/[^\p{L}\p{N}._-]+/gu, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80)
+  return cleaned || 'project'
+}
+function readProjectsRegistry(file) {
+  if (!fs.existsSync(file)) return { version: 1, projects: {} }
+  const parsed = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))
+  ensure(
+    parsed && parsed.version === 1 && parsed.projects && typeof parsed.projects === 'object',
+    'BAD_POLICY',
+    '项目清单格式无效（需要 version=1 与 projects 对象）'
+  )
+  return parsed
+}
+function writeProjectsRegistry(file, data) {
+  const dirs = []
+  for (const [, entry] of Object.entries(data.projects || {})) {
+    for (const field of ['root', 'state', 'sandbox', 'restore']) {
+      if (!entry[field]) continue
+      const dir = path.resolve(path.dirname(file), entry[field])
+      ensure(
+        !inside(dir, file) && !dirs.some((other) => inside(other, dir) || inside(dir, other)),
+        'OUT_OF_SCOPE',
+        '项目清单中存在重叠的工程或状态目录边界'
+      )
+      dirs.push(dir)
+    }
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n')
+}
+function matchSimplePattern(pattern, rel) {
+  const p = String(pattern || '').replaceAll('\\', '/').trim()
+  if (!p) return false
+  if (p === '*' || p === rel) return true
+  if (!p.includes('*')) return rel.startsWith(p.replace(/\/$/, '') + '/')
+  const parts = p.split('*')
+  let idx = 0
+  for (let i = 0; i < parts.length; i++) {
+    const seg = parts[i]
+    if (!seg) continue
+    const found = rel.indexOf(seg, idx)
+    if (found < 0 || (i === 0 && found !== 0)) return false
+    idx = found + seg.length
+  }
+  return parts.at(-1) === '' || rel.endsWith(parts.at(-1))
+}
+function autoResolveValues(values, { allowMultiProjects = false } = {}) {
+  const explicitProjects = values.projects || process.env.ZHIBIAN_PROJECTS
+  const gitRoot = findGitRoot(process.cwd())
+  if (allowMultiProjects) {
+    if (explicitProjects) {
+      return {
+        ...values,
+        projects: path.resolve(explicitProjects),
+        root: undefined,
+        state: undefined,
+        contracts: undefined,
+        identity: values.identity || process.env.ZHIBIAN_IDENTITY || 'agent',
+      }
+    }
+    const regFile = defaultProjectsFile()
+    if (
+      !values.root &&
+      !process.env.ZHIBIAN_ROOT &&
+      !gitRoot &&
+      !values['default-root'] &&
+      !process.env.ZHIBIAN_DEFAULT_ROOT &&
+      fs.existsSync(regFile)
+    ) {
+      return {
+        ...values,
+        projects: regFile,
+        root: undefined,
+        state: undefined,
+        contracts: undefined,
+        identity: values.identity || process.env.ZHIBIAN_IDENTITY || 'agent',
+      }
+    }
+  }
   const resolvedRoot =
     values.root ||
     process.env.ZHIBIAN_ROOT ||
-    findGitRoot(process.cwd()) ||
+    gitRoot ||
     values['default-root'] ||
     process.env.ZHIBIAN_DEFAULT_ROOT ||
     process.cwd()
@@ -143,6 +238,7 @@ function autoResolveValues(values) {
     (fs.existsSync(autoContracts) ? autoContracts : undefined)
   return {
     ...values,
+    projects: undefined,
     root: resolvedRoot,
     state: resolvedState,
     identity: values.identity || process.env.ZHIBIAN_IDENTITY || 'agent',
@@ -179,18 +275,63 @@ async function main() {
     const { doctor, demo } = await import('./diagnostics.mjs')
     return write(await (action === 'doctor' ? doctor() : demo()))
   }
+  if (action === 'projects') {
+    const regFile = path.resolve(values.projects || process.env.ZHIBIAN_PROJECTS || defaultProjectsFile())
+    const data = readProjectsRegistry(regFile)
+    if (values.remove) {
+      ensure(Object.hasOwn(data.projects, values.remove), 'UNKNOWN_PROJECT', '项目清单中未找到键 ' + values.remove)
+      delete data.projects[values.remove]
+      writeProjectsRegistry(regFile, data)
+      return write({
+        projects_file: regFile,
+        removed: values.remove,
+        remaining: Object.keys(data.projects).sort(),
+      })
+    }
+    const items = Object.entries(data.projects).map(([key, entry]) => {
+      const rootDir = path.resolve(path.dirname(regFile), entry.root)
+      const stateDir = entry.state ? path.resolve(path.dirname(regFile), entry.state) : null
+      return {
+        key,
+        root: rootDir,
+        state: stateDir,
+        mode: entry.mode || 'local',
+        contracts: entry.contracts ? path.resolve(path.dirname(regFile), entry.contracts) : null,
+        state_exists: Boolean(stateDir && fs.existsSync(path.join(stateDir, 'zhibian.sqlite'))),
+      }
+    })
+    return write({
+      projects_file: regFile,
+      exists: fs.existsSync(regFile),
+      count: items.length,
+      projects: items,
+    })
+  }
   ensure(
-    ['mcp', 'mcp-auto', 'init', 'status', 'config', 'inspect', 'call', 'watch', 'http', 'report'].includes(
-      action
-    ) && !rest.length,
+    [
+      'mcp',
+      'mcp-auto',
+      'init',
+      'status',
+      'run-tests',
+      'config',
+      'inspect',
+      'call',
+      'watch',
+      'http',
+      'report',
+    ].includes(action) && !rest.length,
     'INVALID_INPUT',
     '使用 --help 查看命令'
   )
-  const resolvedValues = ['mcp-auto', 'init', 'status'].includes(action)
-    ? autoResolveValues({ ...values, ...(arg && !values.root ? { root: arg } : {}) })
+  const resolvedValues = ['mcp-auto', 'init', 'status', 'run-tests'].includes(action)
+    ? autoResolveValues(
+        { ...values, ...(arg && !values.root ? { root: arg } : {}) },
+        { allowMultiProjects: action === 'mcp-auto' }
+      )
     : values
   if (action === 'inspect' && arg && !resolvedValues.root) resolvedValues.root = arg
-  else if (!['mcp-auto', 'init', 'status'].includes(action))
+  else if (!['mcp-auto', 'init', 'status', 'run-tests'].includes(action))
     ensure(action === 'call' ? arg : !arg, 'INVALID_INPUT', '请输入正确的工具或目录')
   const mode = ['inspect', 'report', 'status'].includes(action)
     ? 'inspect'
@@ -209,9 +350,9 @@ async function main() {
     return write({ url: handle.url, authentication: 'bearer', scope: 'loopback' })
   }
   ensure(
-    !resolvedValues.projects || ['mcp', 'config', 'call'].includes(action),
+    !resolvedValues.projects || ['mcp', 'mcp-auto', 'config', 'call'].includes(action),
     'INVALID_INPUT',
-    '项目清单支持 mcp、config 和 call'
+    '项目清单支持 mcp、mcp-auto、config 和 call'
   )
   const api = createEndpoint({
     ...resolvedValues,
@@ -226,6 +367,26 @@ async function main() {
       const doc = await doctor()
       const opened = await invoke(api, 'open', { mode: 'inspect' })
       const universalArgs = [cli, 'mcp-auto', '--identity', resolvedValues.identity]
+      let registryInfo = null
+      const regFile = path.resolve(values.projects || process.env.ZHIBIAN_PROJECTS || defaultProjectsFile())
+      if (values.register) {
+        const projectKey = values.key ? sanitizeProjectKey(values.key) : sanitizeProjectKey(path.basename(resolvedValues.root))
+        ensure(/^[\p{L}\p{N}._-]{1,80}$/u.test(projectKey), 'INVALID_INPUT', '无效的项目键')
+        const reg = readProjectsRegistry(regFile)
+        reg.projects[projectKey] = {
+          root: path.resolve(resolvedValues.root),
+          state: path.resolve(resolvedValues.state),
+          mode: resolvedValues.mode || 'local',
+          ...(resolvedValues.contracts ? { contracts: path.resolve(resolvedValues.contracts) } : {}),
+        }
+        writeProjectsRegistry(regFile, reg)
+        registryInfo = {
+          projects_file: regFile,
+          key: projectKey,
+          total_projects: Object.keys(reg.projects).length,
+        }
+      }
+      const multiArgs = [cli, 'mcp-auto', '--projects', regFile, '--identity', resolvedValues.identity]
       return write({
         version: VERSION,
         doctor: { ok: doc.sqlite_write && doc.git.available, node: doc.node, python: doc.python.available, tools: doc.tools },
@@ -237,12 +398,149 @@ async function main() {
           total_files: opened.inventory.total,
           gap_count: opened.inventory.gap_count,
         },
+        ...(registryInfo ? { registry: registryInfo } : {}),
         client_configs: {
           antigravity_or_cursor_json: {
             mcpServers: { zhibian: { command: process.execPath, args: universalArgs } },
           },
           codex_toml: `[mcp_servers.zhibian]\ncommand = '${process.execPath}'\nargs = [${universalArgs.map((x) => `'${x}'`).join(', ')}]\nstartup_timeout_sec = 120`,
+          multi_project_json: {
+            mcpServers: { zhibian: { command: process.execPath, args: multiArgs } },
+          },
+          multi_project_codex_toml: `[mcp_servers.zhibian]\ncommand = '${process.execPath}'\nargs = [${multiArgs.map((x) => `'${x}'`).join(', ')}]\nstartup_timeout_sec = 120`,
         },
+      })
+    }
+    if (action === 'run-tests') {
+      const cmd = required(values.cmd, '--cmd', 2000)
+      ensure(mode === 'local', 'ACCESS_DENIED', 'run-tests 需要 local 模式以登记实测证据')
+      const runCwd = values.cwd ? path.resolve(resolvedValues.root, values.cwd) : path.resolve(resolvedValues.root)
+      ensure(
+        runCwd === path.resolve(resolvedValues.root) || inside(resolvedValues.root, runCwd),
+        'OUT_OF_SCOPE',
+        '--cwd 必须位于工程目录内'
+      )
+      const started = Date.now()
+      const res = spawnSync(cmd, {
+        cwd: runCwd,
+        shell: true,
+        encoding: 'utf8',
+        windowsHide: true,
+        maxBuffer: 64 * 1024 * 1024,
+      })
+      const duration_ms = Date.now() - started
+      const stdout = res.stdout || ''
+      const stderr = res.stderr || ''
+      const output_sha256 = digest(stdout + '\n' + stderr)
+      const exitCode = res.status ?? 1
+      if (exitCode !== 0) {
+        process.exitCode = 1
+        return write({
+          ok: false,
+          command: cmd,
+          cwd: runCwd,
+          exit_code: exitCode,
+          duration_ms,
+          output_sha256,
+          closed_count: 0,
+          passed_objects: [],
+          stdout_tail: stdout.slice(-1200),
+          stderr_tail: stderr.slice(-1200),
+        })
+      }
+      const opened = await invoke(api, 'open', { mode: 'inspect' })
+      ensure(opened.registered, 'NOT_READY', '工程尚未在知变登记，请先执行 open(enroll)')
+      const liveTasks = (opened.tasks || []).filter((t) => t.status === 'active' && !t.expired)
+      const targetTask = values.task
+        ? (opened.tasks || []).find((t) => t.task_id === values.task)
+        : liveTasks.filter((t) => t.owner === resolvedValues.identity).length === 1
+          ? liveTasks.find((t) => t.owner === resolvedValues.identity)
+          : liveTasks.length === 1
+            ? liveTasks[0]
+            : null
+      ensure(targetTask, 'UNKNOWN_TASK', '请通过 --task 指定要登记证据的活跃任务')
+      const gate = await invoke(api, 'gate', {
+        project_id: opened.project_id,
+        task_id: targetTask.task_id,
+        compact: true,
+        limit: 500,
+      })
+      const testRead = await invoke(api, 'read', {
+        project_id: opened.project_id,
+        section: 'tests',
+        limit: 500,
+      })
+      const testSet = new Set((testRead.items || []).map((x) => x.path))
+      const taskScope = new Set(
+        ((await invoke(api, 'task', { project_id: opened.project_id, action: 'list' })).tasks || [])
+          .find((t) => t.task_id === targetTask.task_id)
+          ?.paths || []
+      )
+      const explicitPatterns = values.paths
+        ? values.paths
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : null
+      const candidates = distinct(
+        (gate.required || [])
+          .filter((item) => {
+            if (item.claim !== 'inspect' || item.object.startsWith('@')) return false
+            if (explicitPatterns) return explicitPatterns.some((pat) => matchSimplePattern(pat, item.object))
+            if (testSet.has(item.object)) return true
+            if (values['include-edited'] && taskScope.has(item.object)) return true
+            return false
+          })
+          .map((item) => item.object)
+      )
+      let basis = gate.basis_id
+      let rev = targetTask.task_rev
+      const passedObjects = []
+      const summaryLine = `本地实测命令 "${cmd}" 退出码 0（耗时 ${duration_ms}ms，输出 sha256=${output_sha256.slice(0, 16)}）`
+      for (let i = 0; i < candidates.length; i += 80) {
+        const batch = candidates.slice(i, i + 80)
+        const details =
+          batch.length > 1
+            ? Object.fromEntries(batch.map((p) => [p, `${p}: ${summaryLine}`]))
+            : undefined
+        const ev = await invoke(api, 'evidence', {
+          action: 'pass',
+          op_id: 'run-tests-' + randomUUID(),
+          project_id: opened.project_id,
+          task_id: targetTask.task_id,
+          task_rev: rev,
+          lease_epoch: targetTask.lease_epoch,
+          basis,
+          paths: batch,
+          requirement: 'inspect',
+          method: 'cli_test_run',
+          detail: summaryLine,
+          ...(details ? { details } : {}),
+        })
+        basis = ev.basis_id
+        rev = ev.task_rev
+        passedObjects.push(...batch)
+      }
+      const afterGate = await invoke(api, 'gate', {
+        project_id: opened.project_id,
+        task_id: targetTask.task_id,
+        compact: true,
+        limit: 500,
+      })
+      return write({
+        ok: true,
+        command: cmd,
+        cwd: runCwd,
+        exit_code: 0,
+        duration_ms,
+        output_sha256,
+        task_id: targetTask.task_id,
+        closed_count: passedObjects.length,
+        passed_objects: passedObjects,
+        remaining_required: afterGate.counts.required,
+        gate_status: afterGate.status,
+        global_status: afterGate.global_status,
+        basis_id: afterGate.basis_id,
       })
     }
     if (action === 'status') {

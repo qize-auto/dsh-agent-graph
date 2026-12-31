@@ -49,7 +49,7 @@
 
 上面是 `impact` 的参数示例。`symbol` 可对单一起点的具名导入和重导出缩小查询，普通消费者之后仍按文件保守传播。`target` 返回逐跳解释。`focus=true` 开启 Hub 聚合节点剪枝并返回高置信 `focused` 清单与 `runtime_blind_spots`（动态导入、动态反射/执行、异步消息/WebSocket、SQL DDL，附带安全行号与线索标签）；`compact=true` 省略冗长原始 `downstream` 数组以大幅降低上下文开销。`plan` 的 `draft` 用于推演，`save` 用于保存预期范围并返回刷新后的 `basis_id`。计划没有修改权限。
 
-**观察外部编辑**　修改前保留检查点。修改后先用 `changes` 的 `diff` 比较实际现场，再用 `record` 写入真实原因（历史工作区存在任务外已提交 Git 漂移时可传 `isolate_git_drift: true` 自动分离到 `pre_existing_git`），建议同时传 `feature_id`、`feature_name`、`change_type`、`expected`、`rollback`。观察人身份不会证明实际编辑者。`incomplete` 为真时用 `changes/replay` 重放原轮次，未解决时保持阻断。
+**观察外部编辑**　修改前保留检查点。修改后先用 `changes` 的 `diff` 比较实际现场，再用 `record` 写入真实原因（历史工作区存在任务外已提交 Git 漂移时可传 `isolate_git_drift: true` 自动分离到 `pre_existing_git`；将已登记且内容未变的工作区落盘 `git commit` 后可传 `sync_git_commit: true` 仅同步 `HEAD/index` 而不重开已验义务，若字节有变或 index 偏离工作区则仍严格拦截），建议同时传 `feature_id`、`feature_name`、`change_type`、`expected`、`rollback`。本地执行测试套件后可用 `zhibian run-tests --cmd "..."` 在命令真实返回退出码 0 时按输出 SHA-256 摘要批量闭合测试必检项。观察人身份不会证明实际编辑者。`incomplete` 为真时用 `changes/replay` 重放原轮次，未解决时保持阻断。
 
 **隔离候选**　先 `change/prepare` 提交范围、原因、预期、功能号和效果键，再 `change/stage` 提交相同变更号、效果键与逐文件的 `{path,content}`。在明确授权的 `--sandbox` 下，`change/apply` 只创建新的候选副本。`change/reconcile` 对照落盘内容。切勿通过更换操作号重做未知效果。原工程实际被其他工具修改后仍须重新执行 `changes`。
 

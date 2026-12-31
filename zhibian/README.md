@@ -29,17 +29,20 @@
 ```powershell
 .\zhibian.cmd doctor
 .\zhibian.cmd demo
-.\zhibian.cmd init --root "D:\Work\Example" --identity editor-a
+.\zhibian.cmd init --root "D:\Work\Example" --identity editor-a --register
+.\zhibian.cmd projects
 .\zhibian.cmd status --root "D:\Work\Example"
+.\zhibian.cmd run-tests --root "D:\Work\Example" --cmd "npm test" --identity editor-a
 .\zhibian.cmd inspect "D:\Work\Example"
 .\zhibian.cmd config --root "D:\Work\Example" --identity editor-a --mode local
-.\zhibian.cmd mcp-auto --identity editor-a --default-root "D:\Work\Example"
+.\zhibian.cmd mcp-auto --identity editor-a --projects "%USERPROFILE%\.zhibian\projects.json"
 .\zhibian.cmd call resume --root "D:\Work\Example" --identity editor-a
 .\zhibian.cmd report --root "D:\Work\Example" --out "D:\Reports\handover.html"
 ```
 
-- `mcp-auto` 会自动向上查找当前工作目录所属 Git 仓库，按仓库名隔离 `~/.zhibian/local/<repo>` 状态库，并在存在 `tools/zhibian.json` 时自动挂载契约规则。
-- `init` 执行环境自检并直接输出适配 Antigravity / Cursor / Codex 的通用 `mcp-auto` 配置。
+- `mcp-auto` 会自动向上查找当前工作目录所属 Git 仓库，按仓库名隔离 `~/.zhibian/local/<repo>` 状态库，并在存在 `tools/zhibian.json` 时自动挂载契约规则；支持 `--projects` 多工程清单（非 Git 目录启动且未设 `--default-root` 时自动发现 `~/.zhibian/projects.json`）。
+- `init` 执行环境自检并输出适配 Antigravity / Cursor / Codex 的单仓与多仓通用配置；加 `--register` 一键登记到 `~/.zhibian/projects.json`（配合 `zhibian projects` 查看/移除）。
+- `run-tests` 在工程内实跑测试命令，失败时严格 fail-closed 不登记任何通过，退出码 0 时携带命令与输出 SHA-256 摘要自动批量闭合匹配的测试必检项。
 - `status` 返回工程健康状态、任务活跃/过期统计、运行时盲区数与 ROI 防护指标。
 - 离线 HTML 报告内置 ROI 防护看板与“运行时盲区”核查筛选视图，且不泄露受限文件与源码正文。
 
@@ -50,7 +53,7 @@
 | 场景 | 结果与使用范围 |
 |---|---|
 | 旧工程接手 | 13 个主题，原文入口、来源、覆盖缺口、工作单、失败、纠正和下一步。未登记的历史动机需要补证。 |
-| 影响分析 | 静态导入、重导出、别名、Python 夹具、参数化/前缀路由（FastAPI/Flask/Express/模板 URL）、多语言自动契约（Python/Go/Java/C#/Rust ↔ TypeScript）与显式契约；支持 Hub 剪枝（`focus=true`）、精简输出（`compact=true`）与四类运行时盲区披露。候选测试仍需真实执行。 |
+| 影响分析 | 静态导入、重导出、别名、Python 夹具、参数化/跨文件前缀路由（FastAPI/Flask/Express/Go Gin/Java Spring/模板 URL/`axios.create(baseURL)`/拼接）、多语言自动契约（Python/Go/Java/C#/Rust ↔ TypeScript）与显式契约；支持 Hub 剪枝（`focus=true`）、精简输出（`compact=true`）与四类运行时盲区披露。候选测试仍需真实执行。 |
 | 协作 | 项目级凭据、原子领取、任务分派、分角色复核、组合预演。原工程的外部编辑器可能绕过知变。应用候选只写获准的全新隔离副本。 |
 | 留痕与恢复 | SQLite 事务、原件摘要、追加事件、更正、检查点、备份、离线重建与外部签名见证。完整性校验不能抵御控制本机全部数据和信任配置的管理者。 |
 | 安全与交付 | 记录问题、影响版本、环境、处置和复验。缺少安全证据时显示未检查。正式合入、部署、独立锁定和在线异机主权转移未开放。 |

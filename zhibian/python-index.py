@@ -25,6 +25,8 @@ def describe(code):
     signals = []
     router_prefixes = {}
     include_prefixes = {}
+    router_mounts = []
+    import_aliases = {}
     for node in ast.walk(tree):
         if isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, ast.Call):
             callee_end = dotted(node.value.func).split(".")[-1]
@@ -39,11 +41,14 @@ def describe(code):
         elif isinstance(node, ast.Call):
             callee_end = dotted(node.func).split(".")[-1]
             if callee_end in ("include_router", "register_blueprint") and node.args:
-                if isinstance(node.args[0], ast.Name):
-                    kw = {k.arg: k.value for k in node.keywords}
-                    prefix = string(kw.get("prefix")) or string(kw.get("url_prefix"))
-                    if prefix.startswith("/"):
-                        include_prefixes[node.args[0].id] = prefix.rstrip("/")
+                expr = dotted(node.args[0])
+                kw = {k.arg: k.value for k in node.keywords}
+                prefix = string(kw.get("prefix")) or string(kw.get("url_prefix"))
+                if expr and prefix.startswith("/"):
+                    clean_prefix = prefix.rstrip("/")
+                    router_mounts.append([getattr(node, "lineno", 1), expr, clean_prefix])
+                    if isinstance(node.args[0], ast.Name):
+                        include_prefixes[node.args[0].id] = clean_prefix
     for node in ast.walk(tree):
         line = getattr(node, "lineno", 1)
         if isinstance(node, (ast.If, ast.IfExp, ast.ExceptHandler)):
@@ -57,14 +62,26 @@ def describe(code):
         if isinstance(node, ast.Import):
             for n in node.names:
                 imports.append([line, n.name, []])
+                local = n.asname or n.name.split(".")[0]
+                import_aliases[local] = n.name
         elif isinstance(node, ast.ImportFrom):
+            base_mod = "." * node.level + (node.module or "")
             imports.append(
                 [
                     line,
-                    "." * node.level + (node.module or ""),
+                    base_mod,
                     [n.name for n in node.names],
                 ]
             )
+            for n in node.names:
+                if n.name == "*":
+                    continue
+                local = n.asname or n.name
+                import_aliases[local] = base_mod
+                if node.module:
+                    import_aliases[local + "::member"] = base_mod + "." + n.name
+                elif node.level:
+                    import_aliases[local + "::member"] = base_mod + n.name
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             names.append(
                 [
@@ -144,6 +161,8 @@ def describe(code):
         "signals": signals,
         "tests": tests,
         "refs": refs,
+        "router_mounts": router_mounts,
+        "import_aliases": import_aliases,
     }
 
 

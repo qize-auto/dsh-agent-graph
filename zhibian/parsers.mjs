@@ -86,6 +86,60 @@ function jsRecord(f) {
   }
   if (s.parseDiagnostics.length)
     rec.error = { line: s.getLineAndCharacterOfPosition(s.parseDiagnostics[0].start || 0).line + 1 }
+  const strConsts = new Map()
+  const clientBases = new Map()
+  const collectBases = (n) => {
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer) {
+      const idName = n.name.text
+      if (isString(n.initializer) && n.initializer.text.length < 256 && n.initializer.text.includes('/')) {
+        strConsts.set(idName, n.initializer.text)
+      } else if (ts.isCallExpression(n.initializer)) {
+        const callee = n.initializer.expression.getText(s)
+        if (/(?:^|\.)(?:axios|ky|ofetch|api)\.create$/i.test(callee) && n.initializer.arguments[0] && ts.isObjectLiteralExpression(n.initializer.arguments[0])) {
+          for (const prop of n.initializer.arguments[0].properties) {
+            if (ts.isPropertyAssignment(prop) && /^(?:baseURL|prefixUrl|baseUrl)$/i.test(prop.name.getText(s).replace(/^['"]|['"]$/g, ''))) {
+              const val = isString(prop.initializer)
+                ? prop.initializer.text
+                : ts.isIdentifier(prop.initializer)
+                  ? strConsts.get(prop.initializer.text) || ''
+                  : ''
+              if (val && val.includes('/')) clientBases.set(idName, val)
+            }
+          }
+        }
+      }
+    }
+    ts.forEachChild(n, collectBases)
+  }
+  collectBases(s)
+  const extractUrlExpr = (n) => {
+    if (!n) return ''
+    if (isString(n)) return n.text
+    if (ts.isIdentifier(n)) return strConsts.has(n.text) ? strConsts.get(n.text) : '{*}'
+    if (ts.isTemplateExpression(n)) {
+      const parts = [n.head.text]
+      for (const span of n.templateSpans) {
+        const repl =
+          ts.isIdentifier(span.expression) && strConsts.has(span.expression.text)
+            ? strConsts.get(span.expression.text)
+            : '{*}'
+        parts.push(repl, span.literal.text)
+      }
+      return parts.join('')
+    }
+    if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      return extractUrlExpr(n.left) + extractUrlExpr(n.right)
+    }
+    return '{*}'
+  }
+  const toRouteCandidate = (joined) => {
+    if (!joined || joined.length >= 256 || !joined.includes('/')) return ''
+    const httpMatch = /^https?:\/\/[^/]+(\/.*)$/i.exec(joined)
+    if (httpMatch) return httpMatch[1]
+    if (joined.startsWith('/')) return joined
+    if (joined.startsWith('{*}/')) return joined.slice(3)
+    return ''
+  }
   const visit = (n) => {
     const line = () => sourcePos(s, n)
     if (
@@ -152,26 +206,34 @@ function jsRecord(f) {
         ) {
           rec.routes.push([line(), route[1].toUpperCase(), n.arguments[0].text.slice(0, 300)])
         }
+        const clientCall = /^([A-Za-z_$][\w$]*)\.(get|head|post|put|patch|delete|options|request)$/i.exec(token)
+        if (clientCall && clientBases.has(clientCall[1]) && n.arguments[0]) {
+          const base = clientBases.get(clientCall[1]).replace(/\/+$/, '')
+          const sub = extractUrlExpr(n.arguments[0])
+          if (sub && sub !== '{*}') {
+            const combined = sub.startsWith('http://') || sub.startsWith('https://')
+              ? sub
+              : base + (sub.startsWith('/') ? sub : '/' + sub)
+            const candidate = toRouteCandidate(combined)
+            if (candidate.length > 1) rec.refs.push([line(), 'literal', candidate])
+          }
+        }
         if (['it', 'test', 'describe'].includes(token) && isString(n.arguments[0]))
           rec.tests.push([line(), safeLabel(n.arguments[0].text), []])
       }
     }
     if (isString(n) && n.text.length < 256 && /[./]/.test(n.text)) rec.refs.push([line(), 'literal', n.text])
     if (ts.isTemplateExpression(n)) {
-      const parts = [n.head.text]
-      for (const span of n.templateSpans) parts.push('{*}', span.literal.text)
-      const joined = parts.join('')
-      if (joined.length < 256 && joined.includes('/')) {
-        const httpMatch = /^https?:\/\/[^/]+(\/.*)$/i.exec(joined)
-        const candidate = httpMatch
-          ? httpMatch[1]
-          : joined.startsWith('/')
-            ? joined
-            : joined.startsWith('{*}/')
-              ? joined.slice(3)
-              : ''
-        if (candidate.length > 1) rec.refs.push([line(), 'literal', candidate])
-      }
+      const candidate = toRouteCandidate(extractUrlExpr(n))
+      if (candidate.length > 1) rec.refs.push([line(), 'literal', candidate])
+    }
+    if (
+      ts.isBinaryExpression(n) &&
+      n.operatorToken.kind === ts.SyntaxKind.PlusToken &&
+      !(ts.isBinaryExpression(n.parent) && n.parent.operatorToken.kind === ts.SyntaxKind.PlusToken)
+    ) {
+      const candidate = toRouteCandidate(extractUrlExpr(n))
+      if (candidate.length > 1) rec.refs.push([line(), 'literal', candidate])
     }
     if (
       ts.isFunctionDeclaration(n) ||
@@ -574,16 +636,21 @@ export function parseFiles(files, options, gaps) {
     for (const [line, name, type, end] of r.names)
       if (name && name.length < 120) symbols.push({ path: rel, line, name, type, end })
     for (const [line, name] of r.tests || []) if (name) symbols.push({ path: rel, line, name, type: 'test' })
-    for (const [line, method, url, fn] of r.routes || []) {
-      const entry = { path: rel, line, method, fn, url }
+    const registerRoute = (pathRel, lineNum, method, url, fn) => {
+      const entry = { path: pathRel, line: lineNum, method, fn, url }
       if (!routes.has(url)) routes.set(url, [])
-      routes.get(url).push(entry)
+      if (!routes.get(url).some((x) => x.path === pathRel && x.line === lineNum && x.method === method))
+        routes.get(url).push(entry)
       const norm = normalizeRoute(url)
       if (norm.length > 1) {
         if (!routesByNorm.has(norm)) routesByNorm.set(norm, [])
-        routesByNorm.get(norm).push(entry)
+        if (!routesByNorm.get(norm).some((x) => x.path === pathRel && x.line === lineNum && x.method === method))
+          routesByNorm.get(norm).push(entry)
       }
-      symbols.push({ path: rel, line, name: method + ' ' + url, type: 'route' })
+      symbols.push({ path: pathRel, line: lineNum, name: method + ' ' + url, type: 'route' })
+    }
+    for (const [line, method, url, fn] of r.routes || []) {
+      registerRoute(rel, line, method, url, fn)
     }
     for (const item of r.imports) {
       const { line, spec, names, mode } = py ? { line: item[0], spec: item[1], names: item[2] } : item
@@ -642,6 +709,91 @@ export function parseFiles(files, options, gaps) {
       if (!py && provider?.esm && !provider.uncertain && names.length) {
         const missing = names.filter((n) => !provider.exports.includes(n))
         if (missing.length) issue(rel, 'missing_export', line, spec + ' ' + missing.join(' '))
+      }
+    }
+  }
+
+  const registerExtraRoute = (pathRel, lineNum, method, url, fn = '') => {
+    const entry = { path: pathRel, line: lineNum, method, fn, url }
+    if (!routes.has(url)) routes.set(url, [])
+    if (!routes.get(url).some((x) => x.path === pathRel && x.line === lineNum && x.method === method))
+      routes.get(url).push(entry)
+    const norm = normalizeRoute(url)
+    if (norm.length > 1) {
+      if (!routesByNorm.has(norm)) routesByNorm.set(norm, [])
+      if (!routesByNorm.get(norm).some((x) => x.path === pathRel && x.line === lineNum && x.method === method))
+        routesByNorm.get(norm).push(entry)
+    }
+    symbols.push({ path: pathRel, line: lineNum, name: method + ' ' + url, type: 'route' })
+  }
+  // Resolve cross-file Python FastAPI/Flask router mounts (e.g. app.include_router(orders_router, prefix="/api/v1"))
+  for (const [rel, r] of records) {
+    if (!PY.test(rel) || r.restricted || !r.router_mounts?.length) continue
+    const aliases = r.import_aliases || {}
+    for (const [, expr, prefix] of r.router_mounts) {
+      const head = expr.split('.')[0]
+      const candidates = distinct([aliases[head + '::member'], aliases[head]].filter(Boolean))
+      let target = null
+      for (const spec of candidates) {
+        const res = resolvePy(rel, spec)
+        if (res.target && records.get(res.target)?.routes?.length) {
+          target = res.target
+          break
+        }
+      }
+      if (!target) continue
+      for (const [rLine, method, url, fn] of records.get(target).routes) {
+        const fullUrl = url.startsWith(prefix) ? url : prefix + (url === '/' ? '' : url)
+        registerExtraRoute(target, rLine, method, fullUrl || '/', fn)
+      }
+    }
+  }
+  // Extract Go (Gin/Echo/Chi/net-http) & Java (Spring Boot) backend HTTP routes for cross-stack linking
+  for (const f of files) {
+    if (f.scope !== 'text' || f.size > 1_048_576) continue
+    if (/\.go$/i.test(f.rel) && !/_test\.go$/i.test(f.rel)) {
+      const groups = new Map()
+      const lines = f.content.split(/\r?\n/)
+      for (let i = 0; i < lines.length; i++) {
+        const lineText = lines[i]
+        if (/^\s*\/\//.test(lineText)) continue
+        const gm = /\b(\w+)\s*:?=\s*(\w+)\.Group\s*\(\s*"(\/[^"]*)"/.exec(lineText)
+        if (gm) {
+          const parentPrefix = groups.get(gm[2]) || ''
+          groups.set(gm[1], (parentPrefix + gm[3]).replace(/\/+/g, '/').replace(/\/$/, ''))
+          continue
+        }
+        const rm = /(?:\b(\w+)\.)?(GET|POST|PUT|DELETE|PATCH|HandleFunc|Handle)\s*\(\s*"(\/[^"]*)"/.exec(lineText)
+        if (rm) {
+          const prefix = rm[1] ? groups.get(rm[1]) || '' : ''
+          const rawUrl = rm[3]
+          const fullUrl = (prefix + (rawUrl === '/' && prefix ? '' : rawUrl)).replace(/\/+/g, '/') || '/'
+          const method = /^Handle/i.test(rm[2]) ? 'ANY' : rm[2].toUpperCase()
+          registerExtraRoute(f.rel, i + 1, method, fullUrl)
+        }
+      }
+    } else if (/\.java$/i.test(f.rel) && !/Test\.java$/i.test(f.rel)) {
+      let classPrefix = ''
+      let sawClass = false
+      const lines = f.content.split(/\r?\n/)
+      for (let i = 0; i < lines.length; i++) {
+        const lineText = lines[i]
+        if (/^\s*(?:\/\/|\/\*|\*)/.test(lineText)) continue
+        if (!sawClass && /\bclass\s+[A-Z]/.test(lineText)) sawClass = true
+        const mm = /@(Get|Post|Put|Delete|Patch|Request)Mapping\b(?:\s*\(([^)]*)\))?/.exec(lineText)
+        if (!mm) continue
+        const kind = mm[1].toUpperCase()
+        const inner = mm[2] || ''
+        const pm = /(?:(?:value|path)\s*=\s*)?"(\/[^"]*)"/.exec(inner)
+        const sub = pm ? pm[1] : ''
+        if (!sawClass && kind === 'REQUEST' && sub) {
+          classPrefix = sub.replace(/\/$/, '')
+          continue
+        }
+        const fullUrl = (classPrefix + sub).replace(/\/+/g, '/') || '/'
+        if (fullUrl.length > 1) {
+          registerExtraRoute(f.rel, i + 1, kind === 'REQUEST' ? 'ANY' : kind, fullUrl)
+        }
       }
     }
   }
