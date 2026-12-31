@@ -1255,6 +1255,19 @@ export function createService(settings) {
       const history = l ? l.history({ after: Math.max(0, s.seq - 200), limit: 200 }).items : []
       const refusalInfo = l ? refusals(l.db, { limit: 500 }) : null
       const runtime_blind_spots = detectRuntimeBlindSpots(g, paths)
+      const degIn = new Map(),
+        degOut = new Map()
+      for (const e of edges) {
+        degIn.set(e.to, (degIn.get(e.to) || 0) + 1)
+        degOut.set(e.from, (degOut.get(e.from) || 0) + 1)
+      }
+      const hubs = paths
+        .filter((p) => {
+          const inc = degIn.get(p) || 0
+          const out = degOut.get(p) || 0
+          return (inc >= 8 && out >= 8) || inc + out >= 22
+        })
+        .sort()
       const roi = {
         events_recorded: s.seq || 0,
         changesets_recorded: (s.changesets || []).length,
@@ -1276,6 +1289,7 @@ export function createService(settings) {
         snapshot_id: g.snapshot_id,
         seq: s.seq,
         roi,
+        hubs,
         runtime_blind_spots,
         project: summary.project,
         sources: summary.sources,

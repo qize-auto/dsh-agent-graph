@@ -75,4 +75,23 @@ test('offline report exports runtime blind spots safely without leaking source c
   assert.ok(!html.includes('secretLine'))
   assert.ok(!html.includes('example_secret_value'))
   assert.ok(!html.includes('secret_payload_never_show'))
+  assert.ok(Array.isArray(parsed.hubs))
+  assert.ok(html.includes('高置信聚焦（Hub剪枝）'))
+})
+test('offline report exports high-degree hubs cleanly for interactive focus pruning', (t) => {
+  const files = {}
+  const imports = []
+  for (let i = 0; i < 10; i++) {
+    files[`src/p${i}.js`] = `export const p${i} = ${i}\n`
+    imports.push(`import { p${i} } from "./p${i}.js"`)
+    files[`src/c${i}.js`] = `import { hub } from "./hub.js"\nexport const c${i} = hub\n`
+  }
+  files['src/hub.js'] = imports.join('\n') + '\nexport const hub = p0\n'
+  const { dir, root, state } = sandbox(t, files)
+  const file = path.join(dir, 'hubs.html')
+  const r = report(root, state, file)
+  assert.equal(r.status, 0, r.stdout)
+  const html = fs.readFileSync(file, 'utf8')
+  const parsed = JSON.parse(/<script id="data" type="application\/json"[^>]*>([\s\S]*?)<\/script>/.exec(html)[1])
+  assert.ok(parsed.hubs.includes('src/hub.js'))
 })

@@ -94,6 +94,48 @@ const blindSpotLabel = {
 const tabs = ['接手概览', '影响路径', '核查队列', '工程全景', '历史记录']
 const nav = document.getElementById('nav')
 const available = new Set(data.paths)
+const hubSet = new Set(data.hubs || [])
+const blindByPath = new Map()
+for (const spot of data.runtime_blind_spots || []) {
+  if (!blindByPath.has(spot.path)) blindByPath.set(spot.path, [])
+  blindByPath.get(spot.path).push(spot)
+}
+let pendingQueueScope = null
+const focusStopwords = new Set([
+  'app', 'src', 'api', 'backend', 'frontend', 'components', 'core', 'main', 'index', 'routes', 'route',
+  'router', 'utils', 'util', 'common', 'shared', 'lib', 'service', 'services', 'model', 'models',
+  'schema', 'schemas', 'type', 'types', 'view', 'views', 'page', 'pages', 'hook', 'hooks', 'store',
+  'client', 'server', 'logic', 'repo', 'helper', 'helpers', 'config', 'handler', 'handlers',
+  'controller', 'controllers',
+])
+function focusTokensFor(rootPath) {
+  const split = (s) =>
+    s.split(/[/_.\-]+/).map((w) => w.toLowerCase()).filter((w) => w.length >= 3 && !focusStopwords.has(w))
+  const parts = String(rootPath || '').replace(/\.[^.]+$/, '').split('/')
+  const stem = split(parts.at(-1) || '')
+  return stem.length ? stem : parts.length > 1 ? split(parts.at(-2) || '') : []
+}
+function filterFocused(rootPath, rows) {
+  const tokens = focusTokensFor(rootPath)
+  const hitToken = (p) => tokens.some((tok) => p.toLowerCase().includes(tok))
+  const out = []
+  for (const x of rows) {
+    if (x.dist === 1) out.push({ ...x, tier: '直连' })
+    else if (x.kind === 'route' || x.kind === 'contract') out.push({ ...x, tier: '跨端/契约' })
+    else if (hitToken(x.name) && x.dist <= 3) out.push({ ...x, tier: '同域匹配' })
+    else if (x.dist === 2 && !hubSet.has(x.parent)) out.push({ ...x, tier: '2跳非Hub' })
+  }
+  return out
+}
+function addNodeBadges(container, pathName) {
+  if (hubSet.has(pathName)) text(container, 'span', 'Hub', 'tag hub')
+  const spots = blindByPath.get(pathName)
+  if (spots?.length) {
+    const tip = spots.map((s) => (blindSpotLabel[s.kind] || s.kind) + (s.line ? ':' + s.line : '')).join(' / ')
+    const el = text(container, 'span', '盲区 ' + spots.length, 'tag blind')
+    el.title = tip
+  }
+}
 const downstream = new Map(),
   upstream = new Map()
 for (const [p, q, hard, line, kind] of data.edges) {
@@ -390,29 +432,57 @@ function explore() {
   }
   query.addEventListener('input', suggest)
   const direction = select(bar, ['下游消费者', '上游依赖'], '方向')
-  const scope = select(bar, ['含候选关系', '仅确定关系'], '关系')
+  const scope = select(bar, ['含候选关系', '仅确定关系', '高置信聚焦（Hub剪枝）'], '关系')
   const submit = button(bar, '分析路径', () => update(), 'action')
   const note = text(controls, 'p', '', 'subtitle')
+  const blindNote = box(controls)
   const area = box(controls)
   function update() {
     area.replaceChildren()
+    blindNote.replaceChildren()
     if (!available.has(query.value)) {
       note.textContent = '请选择清单中存在的文件。'
       return
     }
     start = query.value
     const up = direction.value === '1'
-    const results = walk(start, up, scope.value === '0')
+    const isFocus = scope.value === '2' && !up
+    const rawResults = walk(start, up, scope.value !== '1')
+    const results = isFocus ? filterFocused(start, rawResults) : rawResults
     let deepest = 0
     const tests = new Set(data.tests)
     for (const x of results) deepest = Math.max(deepest, x.dist)
+    const relatedBlind = [start, ...results.map((x) => x.name)].filter((p) => blindByPath.has(p))
+    const cutPct =
+      isFocus && rawResults.length
+        ? '（已剪枝 ' + (((rawResults.length - results.length) / rawResults.length) * 100).toFixed(1) + '%）'
+        : ''
     note.textContent =
-      results.length +
-      ' 个关联文件 · 最远 ' +
+      (isFocus ? '聚焦 ' + results.length + ' / ' + rawResults.length + ' 个文件' + cutPct : results.length + ' 个关联文件') +
+      ' · 最远 ' +
       deepest +
       ' 层 · ' +
       results.filter((x) => tests.has(x.name)).length +
-      ' 个测试候选'
+      ' 个测试候选 · ' +
+      relatedBlind.length +
+      ' 个含运行时盲区'
+    if (relatedBlind.length) {
+      const strip = box(blindNote, 'blind-banner')
+      text(
+        strip,
+        'span',
+        '当前影响链路包含 ' + relatedBlind.length + ' 个运行时盲区文件（动态导入/反射/异步消息/SQL DDL），静态图无法穷尽，请结合运行测试核验。'
+      )
+      button(
+        strip,
+        '查看盲区明细 →',
+        () => {
+          pendingQueueScope = '5'
+          show(2)
+        },
+        'link'
+      )
+    }
     if (!results.length) {
       text(area, 'p', '当前所选范围中没有已知关系。', 'empty')
       return
@@ -433,7 +503,10 @@ function explore() {
         const item = box(el, 'item'),
           row = box(item, 'row')
         button(row, x.name, () => route(x), 'path')
-        text(row, 'span', x.dist + ' 层', 'tag ' + (x.strong ? 'confirmed' : 'inferred'))
+        const badges = box(row, 'badges')
+        if (x.tier) text(badges, 'span', x.tier, 'tag confirmed')
+        addNodeBadges(badges, x.name)
+        text(badges, 'span', x.dist + ' 层', 'tag ' + (x.strong ? 'confirmed' : 'inferred'))
         text(
           item,
           'p',
@@ -464,6 +537,10 @@ function queue() {
   const p = panel(screen, '当前待办')
   const bar = box(p, 'tools')
   const scope = select(bar, ['全部待办', '必要检查', '推断提示', '覆盖缺口', '问题与风险', '运行时盲区'], '类别')
+  if (pendingQueueScope) {
+    scope.value = pendingQueueScope
+    pendingQueueScope = null
+  }
   const q = filter(bar, '筛选文件、原因、风险或盲区')
   const summary = text(p, 'div', '', 'subtitle')
   const list = box(p)

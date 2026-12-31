@@ -42,9 +42,9 @@
 
 - `mcp-auto` 会自动向上查找当前工作目录所属 Git 仓库，按仓库名隔离 `~/.zhibian/local/<repo>` 状态库，并在存在 `tools/zhibian.json` 时自动挂载契约规则；支持 `--projects` 多工程清单（非 Git 目录启动且未设 `--default-root` 时自动发现 `~/.zhibian/projects.json`）。
 - `init` 执行环境自检并输出适配 Antigravity / Cursor / Codex 的单仓与多仓通用配置；加 `--register` 一键登记到 `~/.zhibian/projects.json`（配合 `zhibian projects` 查看/移除）。
-- `run-tests` 在工程内实跑测试命令，失败时严格 fail-closed 不登记任何通过，退出码 0 时携带命令与输出 SHA-256 摘要自动批量闭合匹配的测试必检项。
+- `run-tests` 在工程内实跑测试命令，失败时严格 fail-closed 不登记任何通过；退出码 0 时自动从输出或命令参数精确识别实际执行的测试文件（防误盖未运行的 probe/其他测试，亦可传 `--paths` 或 `--all-tests`），并携带输出 SHA-256 摘要批量闭合测试必检项。
 - `status` 返回工程健康状态、任务活跃/过期统计、运行时盲区数与 ROI 防护指标。
-- 离线 HTML 报告内置 ROI 防护看板与“运行时盲区”核查筛选视图，且不泄露受限文件与源码正文。
+- 离线 HTML 报告内置 ROI 防护看板、影响路径页“高置信聚焦（Hub 剪枝）”视图、Hub/盲区角标与“运行时盲区”核查筛选视图，且不泄露受限文件与源码正文。
 
 `config` 输出标准 JSON，使用 `command` 和 `args` 即可适配不同客户端。MCP 的标准输出专供协议使用。`call` 通过 `--stdin` 或 `--json` 接收 UTF-8 JSON。命令成功只表示操作完成。还要查看 `status`、`global_status`、`reasons` 和 `production_permitted`。
 

@@ -50,7 +50,7 @@ const options = Object.fromEntries(
     { type: 'string' },
   ])
 )
-for (const k of ['help', 'version', 'stdin', 'strict', 'repair', 'register', 'include-edited'])
+for (const k of ['help', 'version', 'stdin', 'strict', 'repair', 'register', 'include-edited', 'all-tests'])
   options[k] = { type: 'boolean' }
 const usage = [
   '知变 ' + VERSION + ' · 本地项目分析、交接与恢复',
@@ -187,6 +187,74 @@ function matchSimplePattern(pattern, rel) {
     idx = found + seg.length
   }
   return parts.at(-1) === '' || rel.endsWith(parts.at(-1))
+}
+function splitShellTokens(cmd) {
+  const out = []
+  let cur = ''
+  let quote = ''
+  for (let i = 0; i < cmd.length; i++) {
+    const ch = cmd[i]
+    if (quote) {
+      if (ch === quote) quote = ''
+      else cur += ch
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (/\s/.test(ch)) {
+      if (cur) {
+        out.push(cur)
+        cur = ''
+      }
+    } else {
+      cur += ch
+    }
+  }
+  if (cur) out.push(cur)
+  return out
+}
+function inferExecutedTests(cmd, stdout, stderr, root, runCwd, testSet) {
+  const rootAbs = path.resolve(root)
+  const toRel = (raw) => {
+    const cleaned = String(raw || '')
+      .trim()
+      .replace(/^["'`(\[]+|["'`)\],:;]+$/g, '')
+      .split('::')[0]
+      .replaceAll('\\', '/')
+    if (!cleaned || cleaned.startsWith('-')) return ''
+    if (testSet.has(cleaned)) return cleaned
+    if (cleaned.includes('*')) {
+      const prefix = path.relative(rootAbs, runCwd).replaceAll('\\', '/')
+      const normalized = cleaned.replace(/^\.\//, '')
+      return prefix && prefix !== '.' && !normalized.startsWith(prefix + '/')
+        ? prefix + '/' + normalized
+        : normalized
+    }
+    const rel = path.relative(rootAbs, path.resolve(runCwd, cleaned)).replaceAll('\\', '/')
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return ''
+    return rel
+  }
+  const testFilePattern =
+    /(?:^|[\s"'`(\[])((?:[\w./\\-]+[/\\])?(?:[\w.-]+\.(?:test|spec)\.[cm]?[jt]sx?|test_[\w.-]+\.py|[\w.-]+_test\.(?:py|go)|[\w.-]+Test\.(?:java|cs)))(?=::|[\s"'`)\],:]|$)/gi
+  const fromOutput = new Set()
+  const combined = (stdout || '') + '\n' + (stderr || '')
+  for (const m of combined.matchAll(testFilePattern)) {
+    const rel = toRel(m[1])
+    if (rel && testSet.has(rel)) fromOutput.add(rel)
+  }
+  if (fromOutput.size) return { mode: 'parsed_from_output', matched: fromOutput }
+
+  const tokens = splitShellTokens(cmd).slice(1)
+  const fromCmd = new Set()
+  for (const tok of tokens) {
+    if (!tok || tok.startsWith('-')) continue
+    if (!/[./\\*]/.test(tok)) continue
+    const rel = toRel(tok)
+    if (!rel) continue
+    for (const candidate of testSet) {
+      if (matchSimplePattern(rel, candidate)) fromCmd.add(candidate)
+    }
+  }
+  if (fromCmd.size) return { mode: 'parsed_from_cmd', matched: fromCmd }
+  return { mode: 'all_repo_tests', matched: testSet }
 }
 function autoResolveValues(values, { allowMultiProjects = false } = {}) {
   const explicitProjects = values.projects || process.env.ZHIBIAN_PROJECTS
@@ -482,12 +550,17 @@ async function main() {
             .map((s) => s.trim())
             .filter(Boolean)
         : null
+      const inferred = explicitPatterns
+        ? { mode: 'explicit_paths', matched: null }
+        : values['all-tests']
+          ? { mode: 'all_repo_tests', matched: testSet }
+          : inferExecutedTests(cmd, stdout, stderr, resolvedValues.root, runCwd, testSet)
       const candidates = distinct(
         (gate.required || [])
           .filter((item) => {
             if (item.claim !== 'inspect' || item.object.startsWith('@')) return false
             if (explicitPatterns) return explicitPatterns.some((pat) => matchSimplePattern(pat, item.object))
-            if (testSet.has(item.object)) return true
+            if (inferred.matched?.has(item.object)) return true
             if (values['include-edited'] && taskScope.has(item.object)) return true
             return false
           })
@@ -496,7 +569,7 @@ async function main() {
       let basis = gate.basis_id
       let rev = targetTask.task_rev
       const passedObjects = []
-      const summaryLine = `本地实测命令 "${cmd}" 退出码 0（耗时 ${duration_ms}ms，输出 sha256=${output_sha256.slice(0, 16)}）`
+      const summaryLine = `本地实测命令 "${cmd}" 退出码 0（耗时 ${duration_ms}ms，匹配模式 ${inferred.mode}，输出 sha256=${output_sha256.slice(0, 16)}）`
       for (let i = 0; i < candidates.length; i += 80) {
         const batch = candidates.slice(i, i + 80)
         const details =
@@ -534,6 +607,7 @@ async function main() {
         exit_code: 0,
         duration_ms,
         output_sha256,
+        match_mode: inferred.mode,
         task_id: targetTask.task_id,
         closed_count: passedObjects.length,
         passed_objects: passedObjects,

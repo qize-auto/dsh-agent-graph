@@ -80,10 +80,11 @@ test('init --register and projects CLI manage multi-project registry cleanly and
   assert.equal(rmRes.status, 0, rmRes.stdout + rmRes.stderr)
   assert.deepEqual(JSON.parse(rmRes.stdout).remaining, ['alpha'])
 })
-test('run-tests CLI fails closed on failing command and batches verified test evidence on passing run', async (t) => {
+test('run-tests CLI fails closed on failing command and only closes executed test files without touching unexecuted probes', async (t) => {
   const { root, state, client, write } = sandbox(t, {
     'src/calc.js': 'export const add = (a, b) => a + b\n',
     'test/calc.test.js': 'import { add } from "../src/calc.js"\nif (add(1, 2) !== 3) process.exit(1)\n',
+    'test/probes/unrun_probe.js': 'import { add } from "../../src/calc.js"\nexport const p = add(2, 3)\n',
   })
   const repo = fileURLToPath(new URL('../../', import.meta.url))
   const a = client('tester')
@@ -129,8 +130,10 @@ test('run-tests CLI fails closed on failing command and batches verified test ev
   assert.equal(passRes.status, 0, passRes.stdout + passRes.stderr)
   const passData = JSON.parse(passRes.stdout)
   assert.equal(passData.ok, true)
+  assert.equal(passData.match_mode, 'parsed_from_cmd')
   assert.equal(passData.closed_count, 1)
   assert.deepEqual(passData.passed_objects, ['test/calc.test.js'])
+  assert.ok(!passData.passed_objects.includes('test/probes/unrun_probe.js'))
   assert.ok(passData.output_sha256 && passData.basis_id)
-  assert.equal(passData.remaining_required, 2)
+  assert.equal(passData.remaining_required, 3)
 })
