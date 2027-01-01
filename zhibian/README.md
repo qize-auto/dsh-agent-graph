@@ -6,18 +6,34 @@ Trace a code change across a repository, identify affected tests and leave a ver
 
 Use Node.js 24.15.0 or newer. Writes require SQLite 3.51.3 or newer. Git enables version comparisons and Python 3 enables Python AST analysis.
 
-From the [source repository](https://github.com/qize-auto/zhibian-mcp), run the following commands at the repository root.
+### Install the GitHub release
+
+Install the official [v1.3.0 release](https://github.com/qize-auto/zhibian-mcp/releases/tag/v1.3.0) directly from GitHub.
 
 ```sh
+npm install -g https://github.com/qize-auto/zhibian-mcp/releases/download/v1.3.0/zhibian-mcp-1.3.0.tgz
+zhibian doctor
+zhibian demo
+```
+
+To check the environment without a global install, run the diagnostic directly.
+
+```sh
+npx -y https://github.com/qize-auto/zhibian-mcp/releases/download/v1.3.0/zhibian-mcp-1.3.0.tgz doctor
+```
+
+### Run from source
+
+```sh
+git clone https://github.com/qize-auto/zhibian-mcp.git
+cd zhibian-mcp
 npm ci --prefix zhibian --ignore-scripts
 node zhibian/cli.mjs doctor
 node zhibian/cli.mjs demo
 npm test
 ```
 
-The demo uses two agents and a temporary project. It follows a change through six layers of consumers and checks a restored copy. A Windows portable build, when available, includes its own runtimes. Open `Start.cmd` and select **1** for diagnostics, **2** for the demo, **3** for client configuration or **4** for an offline report.
-
-After the official npm release, run `npx -y zhibian-mcp@1.3.0 doctor` or install with `npm install -g zhibian-mcp@1.3.0`. The installed executable is `zhibian`. In the examples below, replace `zhibian` with `node zhibian/cli.mjs` when running from source or `.\zhibian.cmd` in the Windows portable directory.
+The demo uses two agents and a temporary project. It follows a change through six layers of consumers and checks a restored copy. When running from the clone, replace `zhibian` with `node zhibian/cli.mjs` in the examples below.
 
 ## Connect an agent
 

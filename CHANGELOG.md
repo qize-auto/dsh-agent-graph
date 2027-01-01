@@ -14,7 +14,7 @@ The project now lives at [qize-auto/zhibian-mcp](https://github.com/qize-auto/zh
 git remote set-url origin https://github.com/qize-auto/zhibian-mcp.git
 ```
 
-The npm package name remains `zhibian-mcp` and the CLI command remains `zhibian`.
+The CLI command remains `zhibian`.
 
 ### Node subprocess dependencies
 - Trace Node entry points passed to `spawn`, `spawnSync`, `execFile`, `execFileSync` and `fork` through supported JavaScript and TypeScript bindings. Impact results include the caller, launch line and downstream tests.
@@ -32,8 +32,8 @@ The npm package name remains `zhibian-mcp` and the CLI command remains `zhibian`
 - Resolved temporary directory aliases in integration fixtures on macOS and Windows.
 
 ### Distribution
-- The [Antigravity plugin](plugins/zhibian-guard/README.md) bundles a persistent rule and the `zhibian-workflow` skill. It pins the server to `npx -y zhibian-mcp@1.3.0 mcp-auto --identity agent`.
-- The MIT-licensed `zhibian-mcp` package requires Node.js 24.15.0 or newer. The root workspace stays private. After publication, verify the installation with `npx -y zhibian-mcp@1.3.0 doctor`.
+- Install the MIT-licensed CLI from the [GitHub release archive](https://github.com/qize-auto/zhibian-mcp/releases/download/v1.3.0/zhibian-mcp-1.3.0.tgz) or [run it from source](README.md#run-from-source). Both options require Node.js 24.15.0 or newer.
+- The [Antigravity plugin](plugins/zhibian-guard/README.md) bundles a persistent rule and the `zhibian-workflow` skill. Its MCP configuration uses the same GitHub archive.
 - Replaced machine-specific example paths with user-relative or manifest-relative paths. See [installation instructions](README.md#antigravity-plugin).
 
 ## [1.3.0-rc.1] - Release candidate
