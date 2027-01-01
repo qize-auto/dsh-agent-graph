@@ -1,16 +1,33 @@
-# Zhibian MCP
+<h1 align="center">Zhibian MCP</h1>
 
-**Follow a code change from the first edit to the tests that exercise it.**
+<p align="center">
+  <strong>Trace a code change to the tests that exercise it.</strong><br>
+  Run locally from the command line or connect your coding agent through MCP.
+</p>
 
-[![Cross-platform tests](https://github.com/qize-auto/zhibian-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/qize-auto/zhibian-mcp/actions/workflows/ci.yml)
-[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A524.15.0-28744B)](https://nodejs.org/)
-[![License](https://img.shields.io/badge/license-MIT-315B85)](LICENSE)
+<p align="center">
+  <a href="https://github.com/qize-auto/zhibian-mcp/actions/workflows/ci.yml"><img src="https://github.com/qize-auto/zhibian-mcp/actions/workflows/ci.yml/badge.svg?branch=main" alt="Cross-platform tests"></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-%E2%89%A524.15.0-28744B" alt="Node.js 24.15.0 or newer"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-315B85" alt="MIT license"></a>
+</p>
 
-Change a Python response field and a TypeScript client can break several imports away. Zhibian follows imports, HTTP routes and data contracts to show you where to look, which tests to run and what still needs a human check. It runs locally from the command line or through the Model Context Protocol (MCP).
+<p align="center">
+  <a href="#quick-start"><strong>Get started</strong></a> ·
+  <a href="#connect-your-editor">Connect your editor</a> ·
+  <a href="benchmarks/README.md">Benchmarks</a> ·
+  <a href="https://github.com/qize-auto/zhibian-mcp/releases/tag/v1.3.0">Release v1.3.0</a>
+</p>
 
-**[Get started](#quick-start)  ·  [GitHub Release](https://github.com/qize-auto/zhibian-mcp/releases/tag/v1.3.0)  ·  [See the evidence](benchmarks/README.md)  ·  [Connect your editor](#connect-your-editor)  ·  [Agent guide](zhibian/AGENT-GUIDE.md)  ·  [Operations](zhibian/OPERATIONS.md)**
+<p align="center">
+  <a href="https://github.com/user-attachments/assets/d3035934-2640-40be-8fa5-46234ef4bf4e"><img src="docs/zhibian-mcp-cover.png" width="760" alt="Play the 40-second walkthrough showing how Zhibian traces a CLI change to eight test files"></a>
+</p>
 
-## Which tests would you run?
+<p align="center">
+  <a href="https://github.com/user-attachments/assets/d3035934-2640-40be-8fa5-46234ef4bf4e"><strong>▶ Watch the 40-second walkthrough</strong></a> ·
+  <a href="https://github.com/qize-auto/zhibian-mcp/releases/download/v1.3.0/Zhibian-MCP-v1.3.0.mp4">Download the original MP4 (1080p, 31 MiB)</a>
+</p>
+
+## How one line of CLI help led to eight test files
 
 A CLI test can run a script without ever importing it. Our [English help test](zhibian/test/english.test.mjs#L9-L12) starts a second Node process. When we removed the profile choices from the CLI help in memory, the test failed. Earlier versions of Zhibian missed the connection. **Zhibian now follows the launch and selects the test directly.**
 
@@ -29,6 +46,12 @@ We reran the eight selected files with a separate process observer. **All eight 
 On a separate **private Python project**, Zhibian returned **2,341** candidate pairs versus **3,160** for recursive substring search. Both included all 2,270 links in an independent static import analysis. A narrower import-line search returned fewer candidates but missed 362 links. Only aggregate counts are public.
 
 [Read the cases and trade-offs](benchmarks/README.md) · [Inspect the raw counts](benchmarks/results.json) · [Reproduce the comparison](benchmarks/README.md#reproduce-the-public-run)
+
+## What else can you trace?
+
+Change a Python response field and a TypeScript client can break several imports away. Zhibian follows imports, HTTP routes and data contracts to show you where to look, which tests to run and what still needs a human check.
+
+[Agent guide](zhibian/AGENT-GUIDE.md) · [Operations](zhibian/OPERATIONS.md)
 
 ## Quick start
 
