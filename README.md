@@ -1,8 +1,8 @@
-# Zhibian
+# Zhibian MCP
 
 **Follow a code change from the first edit to the tests that exercise it.**
 
-[![Cross-platform tests](https://github.com/qize-auto/dsh-agent-graph/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/qize-auto/dsh-agent-graph/actions/workflows/ci.yml)
+[![Cross-platform tests](https://github.com/qize-auto/zhibian-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/qize-auto/zhibian-mcp/actions/workflows/ci.yml)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A524.15.0-28744B)](https://nodejs.org/)
 [![License](https://img.shields.io/badge/license-MIT-315B85)](LICENSE)
 
@@ -16,7 +16,7 @@ A CLI test can run a script without ever importing it. Our [English help test](z
 
 ![Zhibian alone selected the failing test in 4 of 4 controlled regressions, up from 3 of 4. Compact results used 80.7% fewer bytes.](benchmarks/comparison.svg)
 
-We replayed the same four regressions on a [fixed snapshot](https://github.com/qize-auto/dsh-agent-graph/tree/c56cbc54f784b9d5aa577e3285ae272204be6945) with 208 tests across 62 files. The impact query selected the failing test in all four cases without a separate filename search. Both recursive search methods also covered all four.
+We replayed the same four regressions on a [fixed snapshot](https://github.com/qize-auto/zhibian-mcp/tree/c56cbc54f784b9d5aa577e3285ae272204be6945) with 208 tests across 62 files. The impact query selected the failing test in all four cases without a separate filename search. Both recursive search methods also covered all four.
 
 | On the same 43 modules | Previous impact | Current impact |
 | --- | ---: | ---: |
@@ -35,8 +35,8 @@ On a separate **private Python project**, Zhibian returned **2,341** candidate p
 Use **Node.js 24.15.0 or newer** with npm. Install Git for change analysis and Python 3 for Python parsing. Writes require SQLite 3.51.3 or newer. The environment check reports the version bundled with Node.js.
 
 ```sh
-git clone https://github.com/qize-auto/dsh-agent-graph.git
-cd dsh-agent-graph
+git clone https://github.com/qize-auto/zhibian-mcp.git
+cd zhibian-mcp
 npm ci --prefix zhibian --ignore-scripts
 npm run doctor
 npm run demo

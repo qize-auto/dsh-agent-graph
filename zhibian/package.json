@@ -13,9 +13,13 @@
     "ai-agent",
     "handoff"
   ],
+  "homepage": "https://github.com/qize-auto/zhibian-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/qize-auto/zhibian-mcp/issues"
+  },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/qize-auto/dsh-agent-graph.git",
+    "url": "git+https://github.com/qize-auto/zhibian-mcp.git",
     "directory": "zhibian"
   },
   "files": [
