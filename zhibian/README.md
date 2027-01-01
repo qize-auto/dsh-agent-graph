@@ -17,7 +17,7 @@ npm test
 
 The demo uses two agents and a temporary project. It follows a change through six layers of consumers and checks a restored copy. A Windows portable build, when available, includes its own runtimes. Open `Start.cmd` and select **1** for diagnostics, **2** for the demo, **3** for client configuration or **4** for an offline report.
 
-After the official npm release, run `npx -y zhibian-mcp doctor` or install with `npm install -g zhibian-mcp`. The installed executable is `zhibian`. In the examples below, replace `zhibian` with `node zhibian/cli.mjs` when running from source or `.\zhibian.cmd` in the Windows portable directory.
+After the official npm release, run `npx -y zhibian-mcp@1.3.0 doctor` or install with `npm install -g zhibian-mcp@1.3.0`. The installed executable is `zhibian`. In the examples below, replace `zhibian` with `node zhibian/cli.mjs` when running from source or `.\zhibian.cmd` in the Windows portable directory.
 
 ## Connect an agent
 
@@ -31,7 +31,9 @@ Use the JSON or TOML under `client_configs`. The generated `mcp-auto` configurat
 
 For read-only access to one project, run `zhibian config --root ../my-app --identity reviewer --mode inspect`. Generated paths are absolute. Regenerate the configuration after moving the installation or project.
 
-Ask the agent to call `zhibian_open` and verify the root before reading project data. If multiple projects appear, supply `project_key` on every request. Without client roots, check the process working directory, environment overrides and registry. Run `zhibian_resume` before continuing registered work.
+Ask the agent to call `zhibian_open` and verify the root before reading project data. If multiple projects appear, pass the selected project's `key` as `project_key` on every request. The editor's display name may differ. If you receive `UNKNOWN_PROJECT`, retry with the correct key from `error.detail.available_projects`.
+
+Without client roots, check the process working directory, environment overrides and registry. Run `zhibian_resume` before continuing registered work.
 
 ## Common commands
 

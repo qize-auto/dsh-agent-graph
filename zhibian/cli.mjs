@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { provision, generateRunKey } from './authority.mjs'
-import { createEndpoint } from './registry.mjs'
+import { createEndpoint, selectProject } from './registry.mjs'
 import { VERSION, Problem, digest, distinct, ensure, inside, required } from './common.mjs'
 import { failure, invoke, tools } from './protocol.mjs'
 
@@ -541,9 +541,7 @@ function createAutoMcpProvider(values, mode, ttl) {
             }
           }
           ensure(project_key, 'SELECT_PROJECT', 'Provide a project key. Project selection does not carry over.')
-          const service = services.get(project_key)
-          ensure(service, 'UNKNOWN_PROJECT', 'Unauthorized project key.')
-          return service.call(name, args)
+          return selectProject(services, project_key).call(name, args)
         },
         close() {},
       }

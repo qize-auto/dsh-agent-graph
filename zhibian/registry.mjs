@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
-import { canonicalPath, digest, ensure, inside } from './common.mjs'
+import { canonicalPath, digest, ensure, inside, Problem } from './common.mjs'
 import { createService } from './service.mjs'
 import { authenticate } from './authority.mjs'
 
@@ -25,6 +25,16 @@ const definition = z.strictObject({
     })
   ),
 })
+export function selectProject(services, key) {
+  const service = services.get(key)
+  if (service) return service
+  // Apply the same authorization check as project discovery before listing keys.
+  for (const api of services.values()) authenticate(api.env)
+  throw new Problem('UNKNOWN_PROJECT', 'Retry with a project_key from detail.available_projects.', {
+    available_projects: [...services.keys()],
+  })
+}
+
 export function createEndpoint(settings) {
   if (!settings.projects) return createService(settings)
   ensure(
@@ -82,9 +92,7 @@ export function createEndpoint(settings) {
         return { selection_required: true, projects, next: 'Pass project_key on every request.' }
       }
       ensure(project_key, 'SELECT_PROJECT', 'Supply a project key. Selections do not carry over between calls.')
-      const service = services.get(project_key)
-      ensure(service, 'UNKNOWN_PROJECT', 'This project key is not authorized.')
-      return service.call(name, args)
+      return selectProject(services, project_key).call(name, args)
     },
     close() {
       for (const service of services.values()) service.close()
