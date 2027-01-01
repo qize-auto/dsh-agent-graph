@@ -4,6 +4,15 @@ All notable changes to Zhibian (`zhibian-mcp`) are documented in this file.
 
 ## [1.3.0] - Unreleased
 
+### Repository rename
+The project now lives at [qize-auto/zhibian-mcp](https://github.com/qize-auto/zhibian-mcp). Existing clones can keep their local directory and commit history. To update the GitHub remote, run the following command from your clone.
+
+```sh
+git remote set-url origin https://github.com/qize-auto/zhibian-mcp.git
+```
+
+The npm package name remains `zhibian-mcp` and the CLI command remains `zhibian`.
+
 ### Node subprocess dependencies
 - Trace Node entry points passed to `spawn`, `spawnSync`, `execFile`, `execFileSync` and `fork` through supported JavaScript and TypeScript bindings. Impact results include the caller, launch line and downstream tests.
 - The original [four regression cases](benchmarks/README.md#four-controlled-regressions) now pass the test-selection check using impact alone, up from three. CI verifies this directly on the frozen input.

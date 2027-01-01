@@ -21,18 +21,18 @@ The check runs the scorer and privacy tests, executes the instrumented suite, ve
 
 To inspect the exact test paths for each method, run `node benchmarks/review.mjs --details > review-local.json`. The default command `npm run benchmark` prints the counts without those lists.
 
-The runner uses the same [reference revision](https://github.com/qize-auto/dsh-agent-graph/tree/c56cbc54f784b9d5aa577e3285ae272204be6945) for every public run. A full local clone needs `tar` on the command path. The runner extracts the pinned revision with `git archive` into a temporary directory and copies the installed dependencies after checking that the lockfiles match. The current analyzer inspects that snapshot. The instrumented tests and injected faults run against the snapshot itself.
+The runner uses the same [reference revision](https://github.com/qize-auto/zhibian-mcp/tree/c56cbc54f784b9d5aa577e3285ae272204be6945) for every public run. A full local clone needs `tar` on the command path. The runner extracts the pinned revision with `git archive` into a temporary directory and copies the installed dependencies after checking that the lockfiles match. The current analyzer inspects that snapshot. The instrumented tests and injected faults run against the snapshot itself.
 
-CI uses a separate checkout with its own locked dependencies. You can use the same approach if the lockfile changes. Run the following from a full clone named `dsh-agent-graph`.
+CI uses a separate checkout with its own locked dependencies. You can use the same approach if the lockfile changes. Run the following from a full clone named `zhibian-mcp`.
 
 ```sh
 git worktree add --detach ../zhibian-reference c56cbc54f784b9d5aa577e3285ae272204be6945
 npm ci --prefix ../zhibian-reference/zhibian --ignore-scripts
 cd ../zhibian-reference
-node ../dsh-agent-graph/benchmarks/review.mjs --check
+node ../zhibian-mcp/benchmarks/review.mjs --check
 ```
 
-We reran the [previous analyzer and results](https://github.com/qize-auto/dsh-agent-graph/tree/a90ed3d1cd634853ced630063df79f7d630c4f0d/benchmarks) before changing the parser. Both runs used the same four mutations, 62 test files and SHA-256 of the ordered paths and UTF-8 contents of all 122 input modules. The CI check explicitly requires `impact` in each probe's selected methods. A match from `combined` alone fails the check.
+We reran the [previous analyzer and results](https://github.com/qize-auto/zhibian-mcp/tree/a90ed3d1cd634853ced630063df79f7d630c4f0d/benchmarks) before changing the parser. Both runs used the same four mutations, 62 test files and SHA-256 of the ordered paths and UTF-8 contents of all 122 input modules. The CI check explicitly requires `impact` in each probe's selected methods. A match from `combined` alone fails the check.
 
 ## Public study · JavaScript
 
@@ -46,7 +46,7 @@ The [Node loader hook](observe.mjs) records successful module loads on the main 
 | Also include a matching test name | 74 | 63 | 1,697 | 11 |
 | Follow filename matches recursively | 1,944 | 1,760 | 0 | 184 |
 | Follow quoted relative paths recursively | 1,920 | 1,760 | 0 | 160 |
-| [Previous impact](https://github.com/qize-auto/dsh-agent-graph/blob/a90ed3d1cd634853ced630063df79f7d630c4f0d/benchmarks/results.json) | 1,760 | 1,760 | 0 | 0 |
+| [Previous impact](https://github.com/qize-auto/zhibian-mcp/blob/a90ed3d1cd634853ced630063df79f7d630c4f0d/benchmarks/results.json) | 1,760 | 1,760 | 0 | 0 |
 | **Current impact** | **1,944** | **1,760** | **0** | **184** |
 | Current impact + filename search | 1,944 | 1,760 | 0 | 184 |
 

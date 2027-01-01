@@ -6,7 +6,7 @@ Trace a code change across a repository, identify affected tests and leave a ver
 
 Use Node.js 24.15.0 or newer. Writes require SQLite 3.51.3 or newer. Git enables version comparisons and Python 3 enables Python AST analysis.
 
-From the [source repository](https://github.com/qize-auto/dsh-agent-graph), run the following commands at the repository root.
+From the [source repository](https://github.com/qize-auto/zhibian-mcp), run the following commands at the repository root.
 
 ```sh
 npm ci --prefix zhibian --ignore-scripts
@@ -55,4 +55,4 @@ Use distinct client identities. Display names identify activity on a trusted mac
 
 The current store uses format 3. Read [migration and recovery](OPERATIONS.md#upgrade-and-recovery) before writing to an older project.
 
-[Agent workflow](AGENT-GUIDE.md) · [Operations](OPERATIONS.md) · [External evidence](ATTESTATIONS.md) · [Antigravity plugin](https://github.com/qize-auto/dsh-agent-graph/tree/main/plugins/zhibian-guard) · [MIT license](LICENSE)
+[Agent workflow](AGENT-GUIDE.md) · [Operations](OPERATIONS.md) · [External evidence](ATTESTATIONS.md) · [Antigravity plugin](https://github.com/qize-auto/zhibian-mcp/tree/main/plugins/zhibian-guard) · [MIT license](LICENSE)
