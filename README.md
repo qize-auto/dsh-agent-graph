@@ -8,7 +8,7 @@
 
 Change a Python response field and a TypeScript client can break several imports away. Zhibian follows imports, HTTP routes and data contracts to show you where to look, which tests to run and what still needs a human check. It runs locally from the command line or through the Model Context Protocol (MCP).
 
-**[Get started](#quick-start)  ·  [See the evidence](benchmarks/README.md)  ·  [Connect your editor](#connect-your-editor)  ·  [Agent guide](zhibian/AGENT-GUIDE.md)  ·  [Operations](zhibian/OPERATIONS.md)**
+**[Get started](#quick-start)  ·  [GitHub Release](https://github.com/qize-auto/zhibian-mcp/releases/tag/v1.3.0)  ·  [See the evidence](benchmarks/README.md)  ·  [Connect your editor](#connect-your-editor)  ·  [Agent guide](zhibian/AGENT-GUIDE.md)  ·  [Operations](zhibian/OPERATIONS.md)**
 
 ## Which tests would you run?
 
@@ -34,6 +34,24 @@ On a separate **private Python project**, Zhibian returned **2,341** candidate p
 
 Use **Node.js 24.15.0 or newer** with npm. Install Git for change analysis and Python 3 for Python parsing. Writes require SQLite 3.51.3 or newer. The environment check reports the version bundled with Node.js.
 
+### Install from GitHub Releases
+
+GitHub is the official source for Zhibian. Install the [v1.3.0 archive](https://github.com/qize-auto/zhibian-mcp/releases/download/v1.3.0/zhibian-mcp-1.3.0.tgz) and check your environment. npm downloads the archive from GitHub and resolves its dependencies.
+
+```sh
+npm install -g https://github.com/qize-auto/zhibian-mcp/releases/download/v1.3.0/zhibian-mcp-1.3.0.tgz
+zhibian doctor
+zhibian demo
+```
+
+To try it without a global install, run the diagnostic directly.
+
+```sh
+npx -y https://github.com/qize-auto/zhibian-mcp/releases/download/v1.3.0/zhibian-mcp-1.3.0.tgz doctor
+```
+
+### Run from source
+
 ```sh
 git clone https://github.com/qize-auto/zhibian-mcp.git
 cd zhibian-mcp
@@ -48,11 +66,11 @@ Run `npm run benchmark:check` from a full clone with `tar` available to [replay 
 
 ### Review your own changes
 
-Run these commands from the clone. Replace `../my-app` with the path to your repository.
+Replace `../my-app` with the path to your repository. If you cloned the source, run the examples from the clone and replace `zhibian` with `node zhibian/cli.mjs`.
 
 ```sh
-node zhibian/cli.mjs diff-impact --root ../my-app
-node zhibian/cli.mjs diff-impact --root ../my-app --base origin/main
+zhibian diff-impact --root ../my-app
+zhibian diff-impact --root ../my-app --base origin/main
 ```
 
 The first command inspects local changes. The second compares against a Git reference in the target repository. Neither creates a project database.
@@ -76,11 +94,13 @@ This separate demo has 29 open checks. The review stays blocked until the outsta
 
 ## Connect your editor
 
+Use the installed CLI or substitute `node zhibian/cli.mjs` from the clone.
+
 ```sh
-node zhibian/cli.mjs init --root ../my-app --identity editor
+zhibian init --root ../my-app --identity editor
 ```
 
-Copy `client_configs.mcp_json` or `client_configs.codex_toml` into your client. The generated `mcp-auto` configuration follows the workspace supplied by the client. If the client does not advertise roots, verify its launch directory and project registry. For a fixed, read-only connection, use `node zhibian/cli.mjs config --root ../my-app --mode inspect --identity reader`.
+Copy `client_configs.mcp_json` or `client_configs.codex_toml` into your client. The generated `mcp-auto` configuration follows the workspace supplied by the client. If the client does not advertise roots, verify its launch directory and project registry. For a fixed, read-only connection, use `zhibian config --root ../my-app --mode inspect --identity reader`.
 
 Try this prompt first.
 
@@ -95,16 +115,14 @@ Add `--profile full` to `init` or `mcp-auto` for the complete catalog. Profiles 
 
 ## Antigravity plugin
 
-The [Zhibian Guard plugin](plugins/zhibian-guard/README.md) bundles a persistent rule, the `zhibian-workflow` skill and an MCP configuration. The plugin and npm package are prepared for release. **Use the source setup above until the official package is published and verified.** The plugin runs `npx -y`, which can download and execute code.
-
-Once listed, install **Zhibian Guard** from the marketplace and enable it. The plugin runs `npx -y zhibian-mcp@1.3.0 mcp-auto --identity agent`. Keep only one server named `zhibian`. Other JSON-based clients can use the same configuration.
+The [Zhibian Guard plugin](plugins/zhibian-guard/README.md) in this repository bundles a persistent rule, the `zhibian-workflow` skill and an MCP configuration. Its `npx -y` command downloads and runs the pinned GitHub release without prompting. Review the URL before enabling it. Keep only one server named `zhibian`.
 
 ```json
 {
   "mcpServers": {
     "zhibian": {
       "command": "npx",
-      "args": ["-y", "zhibian-mcp@1.3.0", "mcp-auto", "--identity", "agent"]
+      "args": ["-y", "https://github.com/qize-auto/zhibian-mcp/releases/download/v1.3.0/zhibian-mcp-1.3.0.tgz", "mcp-auto", "--identity", "agent"]
     }
   }
 }
@@ -124,6 +142,6 @@ npm pack ./zhibian --dry-run
 agy plugin validate plugins/zhibian-guard --strict
 ```
 
-The last command requires the Antigravity CLI. Check that npm identifies the package as `zhibian-mcp`. The repository root is a private workspace. Some npm versions still select it with `--prefix` alone.
+The last command requires the Antigravity CLI. Use `./zhibian` as the pack target to select the CLI instead of the root workspace. Both manifests set `private: true` to prevent accidental registry publication. The GitHub archive is public and MIT-licensed.
 
 [Changelog](CHANGELOG.md) · [CLI reference](zhibian/README.md) · [External evidence](zhibian/ATTESTATIONS.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
