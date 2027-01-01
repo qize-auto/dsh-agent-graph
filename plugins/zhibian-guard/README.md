@@ -6,7 +6,7 @@ Check the impact of a change before editing, then compare the plan with the file
 
 Install Node.js 24.15.0 or newer, npm and npx. Git enables change analysis. Python 3 enables Python AST parsing.
 
-The server runs `npx -y zhibian-mcp mcp-auto --identity agent`. This can download and execute a package without prompting. Verify the official npm release and publisher first. While publication is pending, follow the [source setup](https://github.com/qize-auto/zhibian-mcp#connect-your-editor). To check this plugin directory without installing it, run `agy plugin validate . --strict`.
+The plugin runs `npx -y zhibian-mcp@1.3.0 mcp-auto --identity agent`. This can download and execute code without prompting. Verify the official npm release and publisher first. Until then, follow the [source setup](https://github.com/qize-auto/zhibian-mcp#connect-your-editor). To check this plugin directory without installing it, run `agy plugin validate . --strict`.
 
 ## First review
 

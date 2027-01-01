@@ -204,7 +204,7 @@ test('mcp-auto dynamically binds to active client workspace via MCP roots/list i
   )
   // Switch to multi-root workspace and notify server -> requires explicit project_key selection
   activeRoots = [
-    { uri: pathToFileURL(projA).href, name: 'default-alpha' },
+    { uri: pathToFileURL(projA).href, name: 'editor-label' },
     { uri: pathToFileURL(projB).href, name: 'dialog-beta' },
   ]
   await client.notification({ method: 'notifications/roots/list_changed' })
@@ -214,6 +214,12 @@ test('mcp-auto dynamically binds to active client workspace via MCP roots/list i
     multi.projects.map((p) => p.key).sort(),
     ['default-alpha', 'dialog-beta']
   )
-  const pickedA = await callTool('open', { mode: 'inspect', project_key: 'default-alpha' })
+  const { error } = await callTool('open', { mode: 'inspect', project_key: 'editor-label' })
+  assert.equal(error.code, 'UNKNOWN_PROJECT')
+  assert.deepEqual(error.detail, { available_projects: ['default-alpha', 'dialog-beta'] })
+  assert.match(error.message, /project_key/)
+  assert.ok(!JSON.stringify(error).includes('editor-label'))
+  assert.ok(!JSON.stringify(error).includes(path.basename(dir)))
+  const pickedA = await callTool('open', { mode: 'inspect', project_key: error.detail.available_projects[0] })
   assert.equal(fs.realpathSync.native(pickedA.root), fs.realpathSync.native(projA))
 })

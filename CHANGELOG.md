@@ -2,7 +2,10 @@
 
 All notable changes to Zhibian (`zhibian-mcp`) are documented in this file.
 
-## [1.3.0] - Unreleased
+## [1.3.0] - 2027-01-01
+
+### Project selection
+- When a registry or multi-root workspace rejects a `project_key`, `UNKNOWN_PROJECT` now lists the authorized keys in `error.detail.available_projects`. Use one of these keys to retry. The error omits filesystem paths and the rejected input.
 
 ### Repository rename
 The project now lives at [qize-auto/zhibian-mcp](https://github.com/qize-auto/zhibian-mcp). Existing clones can keep their local directory and commit history. To update the GitHub remote, run the following command from your clone.
@@ -15,7 +18,7 @@ The npm package name remains `zhibian-mcp` and the CLI command remains `zhibian`
 
 ### Node subprocess dependencies
 - Trace Node entry points passed to `spawn`, `spawnSync`, `execFile`, `execFileSync` and `fork` through supported JavaScript and TypeScript bindings. Impact results include the caller, launch line and downstream tests.
-- The original [four regression cases](benchmarks/README.md#four-controlled-regressions) now pass the test-selection check using impact alone, up from three. CI verifies this directly on the frozen input.
+- Impact analysis alone now selects the failing test in all [four controlled regressions](benchmarks/README.md#four-controlled-regressions), up from three. CI replays the same cases on a fixed snapshot.
 - Local benchmark runs extract the pinned source from Git so changes to the analyzer cannot change the test population.
 
 ### Reproducible benchmarks
@@ -29,8 +32,8 @@ The npm package name remains `zhibian-mcp` and the CLI command remains `zhibian`
 - Resolved temporary directory aliases in integration fixtures on macOS and Windows.
 
 ### Distribution
-- Added the standalone [Antigravity plugin](plugins/zhibian-guard/README.md) with persistent rules, the `zhibian-workflow` skill and an MCP server using `npx -y zhibian-mcp mcp-auto --identity agent`. Validate with `agy plugin validate plugins/zhibian-guard --strict`. Verify npm ownership and publish the package before enabling the marketplace integration.
-- Prepared the MIT-licensed `zhibian-mcp` subpackage for Node.js >= 24.15.0. Check the manifest with `npm pack ./zhibian --dry-run`. The root workspace remains private. After publication, use `npx -y zhibian-mcp doctor` to check the installation.
+- The [Antigravity plugin](plugins/zhibian-guard/README.md) bundles a persistent rule and the `zhibian-workflow` skill. It pins the server to `npx -y zhibian-mcp@1.3.0 mcp-auto --identity agent`.
+- The MIT-licensed `zhibian-mcp` package requires Node.js 24.15.0 or newer. The root workspace stays private. After publication, verify the installation with `npx -y zhibian-mcp@1.3.0 doctor`.
 - Replaced machine-specific example paths with user-relative or manifest-relative paths. See [installation instructions](README.md#antigravity-plugin).
 
 ## [1.3.0-rc.1] - Release candidate

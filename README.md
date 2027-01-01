@@ -97,14 +97,14 @@ Add `--profile full` to `init` or `mcp-auto` for the complete catalog. Profiles 
 
 The [Zhibian Guard plugin](plugins/zhibian-guard/README.md) bundles a persistent rule, the `zhibian-workflow` skill and an MCP configuration. The plugin and npm package are prepared for release. **Use the source setup above until the official package is published and verified.** The plugin runs `npx -y`, which can download and execute code.
 
-After publication, install **Zhibian Guard** from the marketplace and enable it. Keep only one server named `zhibian`. Other JSON-based clients can use the same configuration.
+Once listed, install **Zhibian Guard** from the marketplace and enable it. The plugin runs `npx -y zhibian-mcp@1.3.0 mcp-auto --identity agent`. Keep only one server named `zhibian`. Other JSON-based clients can use the same configuration.
 
 ```json
 {
   "mcpServers": {
     "zhibian": {
       "command": "npx",
-      "args": ["-y", "zhibian-mcp", "mcp-auto", "--identity", "agent"]
+      "args": ["-y", "zhibian-mcp@1.3.0", "mcp-auto", "--identity", "agent"]
     }
   }
 }

@@ -43,7 +43,13 @@ test('explicit authorized project selection only. Prior client state cannot sele
     call('open', { project_key: 'library', mode: 'enroll', op_id: 'write' }),
     /ACCESS_DENIED/
   )
-  await assert.rejects(call('open', { project_key: 'wrong' }), /UNKNOWN_PROJECT/)
+  await assert.rejects(call('open', { project_key: 'wrong' }), (error) => {
+    assert.equal(error.code, 'UNKNOWN_PROJECT')
+    assert.deepEqual(error.detail, { available_projects: ['shop', 'library'] })
+    assert.match(error.message, /project_key/)
+    assert.doesNotMatch(error.message, /wrong/)
+    return true
+  })
   await assert.rejects(
     call('impact', { project_key: 'library', project_id: a.project_id, paths: ['index.ts'] }),
     /WRONG_PROJECT/
